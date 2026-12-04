@@ -6,7 +6,7 @@
         <h1>3D 俄罗斯方块</h1>
         <span class="board-size">6 × 6 × 20</span>
       </div>
-      <button v-if="game.status === 'playing' || game.status === 'paused'" class="arcade-button pause-button" @click="togglePause">
+      <button v-if="game.status === 'playing' || game.status === 'paused'" class="arcade-button pause-button" @pointerdown.prevent="togglePause" @click="keyboardAction($event, togglePause)">
         {{ game.status === 'paused' ? '继续' : '暂停' }} <kbd>P</kbd>
       </button>
     </header>
@@ -21,9 +21,9 @@
         <div class="height-scale" aria-hidden="true"><span>20</span><span>15</span><span>10</span><span>5</span><span>0</span></div>
         <div class="piece-legend"><span><i class="solid-dot" />当前方块</span><span><i class="ghost-dot" />落点</span></div>
         <div class="view-control">
-          <button class="icon-button" aria-label="向左切换视角" @click="turnView(-1)">↶ <kbd>A</kbd></button>
+          <button class="icon-button" aria-label="向左切换视角" @pointerdown.prevent="turnView(-1)" @click="keyboardAction($event, () => turnView(-1))">↶ <kbd>A</kbd></button>
           <div class="view-pips" :aria-label="`当前为第 ${view + 1} 个视角`"><i v-for="n in 4" :key="n" :class="{ active: view === n - 1 }" /></div>
-          <button class="icon-button" aria-label="向右切换视角" @click="turnView(1)"><kbd>D</kbd> ↷</button>
+          <button class="icon-button" aria-label="向右切换视角" @pointerdown.prevent="turnView(1)" @click="keyboardAction($event, () => turnView(1))"><kbd>D</kbd> ↷</button>
         </div>
         <div v-if="game.status !== 'playing' || renderError" class="state-cover">
           <div class="state-content">
@@ -56,17 +56,43 @@
           <p class="layer-tip"><kbd>[</kbd><kbd>]</kbd> 切换层高</p>
         </section>
       </aside>
+
+      <section class="touch-controls" aria-label="触控操作">
+        <div class="direction-pad" aria-label="沿当前视角移动">
+          <button
+            v-for="direction in directions" :key="direction.label"
+            class="touch-button direction-button" :class="direction.className"
+            :aria-label="direction.label" :disabled="game.status !== 'playing'"
+            @pointerdown.prevent="pressMove($event, direction.dx, direction.dz)"
+            @pointerup="releaseMove" @pointercancel="releaseMove" @lostpointercapture="releaseMove"
+            @click="keyboardMove($event, direction.dx, direction.dz)"
+          >{{ direction.symbol }}</button>
+          <span aria-hidden="true">移动</span>
+        </div>
+        <div class="touch-actions">
+          <button class="reverse-button" :aria-pressed="reverseRotation" :disabled="game.status !== 'playing'" @pointerdown.prevent="reverseRotation = !reverseRotation" @click="keyboardAction($event, () => { reverseRotation = !reverseRotation })">反向旋转 <span>{{ reverseRotation ? '开' : '关' }}</span></button>
+          <div class="rotation-buttons">
+            <button v-for="rotation in rotations" :key="rotation.key" class="touch-button" :disabled="game.status !== 'playing'" @pointerdown.prevent="rotatePiece(rotation.key, reverseRotation ? -1 : 1)" @click="keyboardAction($event, () => rotatePiece(rotation.key, reverseRotation ? -1 : 1))">{{ rotation.label }}</button>
+          </div>
+          <div class="drop-buttons">
+            <button class="touch-button accelerate-button" :disabled="game.status !== 'playing'" @pointerdown.prevent="pressAccelerate" @pointerup="setAccelerated(false)" @pointercancel="setAccelerated(false)" @lostpointercapture="setAccelerated(false)" @click="keyboardAccelerate">按住加速</button>
+            <button class="touch-button drop-button" :disabled="game.status !== 'playing'" @pointerdown.prevent="drop" @click="keyboardAction($event, drop)">落底 ↓</button>
+          </div>
+        </div>
+      </section>
     </div>
 
-    <footer class="keyboard-guide" aria-label="键盘操作">
+    <footer class="keyboard-guide" aria-label="操作提示">
       <span><kbd>↑ ↓ ← →</kbd> 移动</span><span><kbd>Q W E</kbd> 三轴旋转 <small>Shift 反向</small></span>
       <span><kbd>S</kbd> 加速</span><span><kbd>空格</kbd> 落底</span>
       <button class="help-button" @click="openHelp">操作说明 <span>?</span></button>
     </footer>
     <dialog ref="helpDialog" class="help-dialog" @close="helpOpen = false">
       <button class="close-help icon-button" aria-label="关闭操作说明" @click="helpOpen = false">×</button>
-      <h2>键盘操作</h2>
-      <dl>
+      <h2>操作说明</h2>
+      <p class="touch-help">方向按钮可长按连移。前后翻、左右翻、水平转对应三个旋转轴，方向跟随当前视角；打开“反向旋转”可反转方向。按住加速，松手停止；“落底”会立即锁定当前方块。</p>
+      <p class="touch-help">棋盘下方的弯箭头切换视角；拖动“查看层高”查看各层缺口。</p>
+      <dl class="keyboard-help">
         <dt>↑ ↓ ← →</dt><dd>沿当前视角的棋盘格移动</dd>
         <dt>Q / W / E</dt><dd>前后翻 / 左右翻 / 水平转</dd>
         <dt>Shift + Q / W / E</dt><dd>反方向旋转</dd>
@@ -84,12 +110,21 @@ import useGame from './composables/useGame.js'
 import { index, SHAPES } from './lib/game.js'
 import GameScene from './lib/Scene.js'
 
-const { game, view, layer, helpOpen, start, togglePause, changeView, openHelp } = useGame()
+const { game, view, layer, helpOpen, start, togglePause, changeView, openHelp, startMoving, stopMoving, rotatePiece, drop, setAccelerated } = useGame()
 const playArea = ref<HTMLElement>()
 const boardElement = ref<HTMLElement>()
 const nextElement = ref<HTMLElement>()
 const helpDialog = ref<HTMLDialogElement>()
 const renderError = ref('')
+const reverseRotation = ref(false)
+const directions = [
+  { label: '向前移动', symbol: '↑', className: 'move-forward', dx: 0, dz: -1 },
+  { label: '向左移动', symbol: '←', className: 'move-left', dx: -1, dz: 0 },
+  { label: '向右移动', symbol: '→', className: 'move-right', dx: 1, dz: 0 },
+  { label: '向后移动', symbol: '↓', className: 'move-back', dx: 0, dz: 1 }
+]
+const rotations = [{ key: 'q', label: '前后翻' }, { key: 'w', label: '左右翻' }, { key: 'e', label: '水平转' }]
+let movePointer: number | undefined
 let scene: GameScene | undefined
 
 const statusText = computed(() => ({ ready: '准备开始', playing: '游戏中', paused: '已暂停', finished: '本局结束' })[game.value.status])
@@ -111,6 +146,7 @@ function focusBoard (): void {
   void nextTick(() => playArea.value!.focus({ preventScroll: true }))
 }
 function startAndFocus (): void {
+  reverseRotation.value = false
   start()
   focusBoard()
 }
@@ -121,6 +157,35 @@ function resume (): void {
 function turnView (direction: number): void {
   changeView(direction)
   focusBoard()
+}
+
+function keyboardAction (event: MouseEvent, action: () => void): void {
+  if (event.detail === 0) action()
+}
+
+function pressMove (event: PointerEvent, dx: number, dz: number): void {
+  movePointer = event.pointerId
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  startMoving(dx, dz)
+}
+function releaseMove (event: PointerEvent): void {
+  if (event.pointerId !== movePointer) return
+  movePointer = undefined
+  stopMoving()
+}
+function keyboardMove (event: MouseEvent, dx: number, dz: number): void {
+  if (event.detail !== 0) return
+  startMoving(dx, dz)
+  stopMoving()
+}
+function pressAccelerate (event: PointerEvent): void {
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  setAccelerated(true)
+}
+function keyboardAccelerate (event: MouseEvent): void {
+  if (event.detail !== 0) return
+  setAccelerated(true)
+  setAccelerated(false)
 }
 
 watch(() => game.value.status, status => {

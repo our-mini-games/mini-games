@@ -123,7 +123,7 @@ export default class GameScene {
     this.scene.add(shadow)
 
     this.nextRenderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    this.nextRenderer.setSize(172, 110)
+    this.nextRenderer.setSize(172, 110, false)
     this.nextRenderer.toneMapping = THREE.ACESFilmicToneMapping
     this.nextRenderer.toneMappingExposure = 1.3
     nextElement.append(this.nextRenderer.domElement)
