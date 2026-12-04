@@ -26,6 +26,11 @@ export const games: GameConfig[] = [
     cover: 'tetris.svg'
   },
   {
+    path: '/mini-games/tetris-3d/index.html',
+    name: '3D 俄罗斯方块',
+    cover: 'tetris-3d.svg'
+  },
+  {
     path: '/mini-games/2048/index.html',
     name: '2048',
     cover: '2048.svg'
