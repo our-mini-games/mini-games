@@ -63,7 +63,7 @@ h2 { margin: 0; font-size: 14px; font-weight: 500; color: #76544c; }
 .layer-block { border-top: 1px solid #e3c5bb; padding-top: 21px; }
 .layer-heading { justify-content: space-between; margin-bottom: 17px; }
 .layer-heading strong { font-size: 13px; color: #b34a2c; font-weight: 500; }
-.layer-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 9px; border: 1px solid #c9a093; border-radius: 6px; background: #fff6f0; aspect-ratio: 1; }
+.layer-grid { display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 9px; border: 1px solid #c9a093; border-radius: 6px; background: #fff6f0; aspect-ratio: 1; }
 .layer-cell { border: 1px solid #f1d7cf; border-radius: 3px; background: #fae9e0; }
 .layer-cell.filled { background: #dba7ac; border-color: #c98c93; box-shadow: inset 0 2px 0 #fff3ee88, 0 1px 1px #ad6c5b26; }
 .layer-cell.hole { border: 1px dashed #b96947; background: #fff9f4; }
