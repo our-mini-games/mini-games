@@ -51,8 +51,8 @@
           <div class="layer-grid" role="img" :aria-label="`第 ${layer} 层，已填 ${layerCount} 格，共 36 格，落点 ${layerCells.filter(cell => cell.landing).length} 格`">
             <span v-for="(cell, i) in layerCells" :key="i" class="layer-cell" :class="{ filled: cell.filled, hole: !cell.filled && !cell.landing, landing: cell.landing }" />
           </div>
-          <div class="layer-footer"><span>已填 {{ layerCount }} / 36</span><span v-if="landingCells.length" class="landing-key"><i />落点 {{ landingRange }} 层</span><span v-else><i />空位</span></div>
-          <div class="layer-selector"><label for="layer-range">查看层高</label><input id="layer-range" v-model.number="layer" type="range" min="1" max="20"><output for="layer-range">{{ layer }}</output></div>
+          <div class="layer-footer"><span><span class="filled-label">已填 </span>{{ layerCount }} / 36</span><span v-if="landingCells.length" class="landing-key"><i />落点 {{ landingRange }} 层</span><span v-else><i />空位</span></div>
+          <div class="layer-selector"><label for="layer-range">查看层高</label><input id="layer-range" v-model.number="layer" type="range" min="1" max="20" aria-label="查看层高"><output for="layer-range">{{ layer }}</output></div>
           <p class="layer-tip"><kbd>[</kbd><kbd>]</kbd> 切换层高</p>
         </section>
       </aside>
