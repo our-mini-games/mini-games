@@ -67,9 +67,12 @@ h2 { margin: 0; font-size: 14px; font-weight: 500; color: #76544c; }
 .layer-cell { border: 1px solid #f1d7cf; border-radius: 3px; background: #fae9e0; }
 .layer-cell.filled { background: #dba7ac; border-color: #c98c93; box-shadow: inset 0 2px 0 #fff3ee88, 0 1px 1px #ad6c5b26; }
 .layer-cell.hole { border: 1px dashed #b96947; background: #fff9f4; }
-.layer-footer { justify-content: space-between; margin-top: 11px; font-size: 13px; color: #88615c; }
+.layer-cell.landing { border: 2px solid #a74622; background: #f4b273; box-shadow: inset 0 0 0 1px #fff4df; }
+.layer-footer { justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 11px; font-size: 13px; color: #88615c; }
 .layer-footer span:last-child { display: flex; align-items: center; gap: 6px; }
 .layer-footer i { display: inline-block; width: 11px; height: 11px; border: 1px dashed #b96947; border-radius: 2px; }
+.layer-footer .landing-key { display: flex; align-items: center; gap: 4px; color: #934121; }
+.layer-footer .landing-key i { border: 2px solid #a74622; background: #f4b273; }
 .layer-selector { gap: 10px; margin-top: 23px; }
 .layer-selector label { font-size: 13px; color: #76544c; white-space: nowrap; }
 .layer-selector input { min-width: 0; flex: 1; height: 3px; accent-color: #c75330; cursor: pointer; }
@@ -130,6 +133,7 @@ dd { margin: 0; color: #76544c; }
   .layer-cell { border-radius: 2px; }
   .layer-footer { margin-top: 6px; font-size: 11px; }
   .layer-footer span:last-child, .layer-tip { display: none; }
+  .layer-footer .landing-key:last-child { display: flex; }
   .layer-selector { flex-wrap: wrap; gap: 0 6px; margin-top: 10px; }
   .layer-selector label { width: 100%; font-size: 11px; }
   .layer-selector input { height: 44px; margin: 0; }

@@ -48,10 +48,10 @@
         <section class="next-block"><h2>下一块</h2><div id="next-scene" ref="nextElement" role="img" :aria-label="`下一块：${SHAPES[game.next].name}`" /></section>
         <section class="layer-block">
           <div class="layer-heading"><h2>单层俯视</h2><strong>第 {{ layer }} 层</strong></div>
-          <div class="layer-grid" role="img" :aria-label="`第 ${layer} 层，已填 ${layerCount} 格，共 36 格`">
-            <span v-for="(cell, i) in layerCells" :key="i" class="layer-cell" :class="cell ? 'filled' : 'hole'" />
+          <div class="layer-grid" role="img" :aria-label="`第 ${layer} 层，已填 ${layerCount} 格，共 36 格，落点 ${layerCells.filter(cell => cell.landing).length} 格`">
+            <span v-for="(cell, i) in layerCells" :key="i" class="layer-cell" :class="{ filled: cell.filled, hole: !cell.filled && !cell.landing, landing: cell.landing }" />
           </div>
-          <div class="layer-footer"><span>已填 {{ layerCount }} / 36</span><span><i />空位</span></div>
+          <div class="layer-footer"><span>已填 {{ layerCount }} / 36</span><span v-if="landingCells.length" class="landing-key"><i />落点 {{ landingRange }} 层</span><span v-else><i />空位</span></div>
           <div class="layer-selector"><label for="layer-range">查看层高</label><input id="layer-range" v-model.number="layer" type="range" min="1" max="20"><output for="layer-range">{{ layer }}</output></div>
           <p class="layer-tip"><kbd>[</kbd><kbd>]</kbd> 切换层高</p>
         </section>
@@ -91,7 +91,7 @@
       <button class="close-help icon-button" aria-label="关闭操作说明" @click="helpOpen = false">×</button>
       <h2>操作说明</h2>
       <p class="touch-help">方向按钮可长按连移。前后翻、左右翻、水平转对应三个旋转轴，方向跟随当前视角；打开“反向旋转”可反转方向。按住加速，松手停止；“落底”会立即锁定当前方块。</p>
-      <p class="touch-help">棋盘下方的弯箭头切换视角；拖动“查看层高”查看各层缺口。</p>
+      <p class="touch-help">弯箭头切换视角。俯视图的橙色格是落点，粉色格已落定；移动或旋转后会自动查看落点的最低层，也可拖动“查看层高”检查其他层。</p>
       <dl class="keyboard-help">
         <dt>↑ ↓ ← →</dt><dd>沿当前视角的棋盘格移动</dd>
         <dt>Q / W / E</dt><dd>前后翻 / 左右翻 / 水平转</dd>
@@ -107,7 +107,7 @@
 
 <script setup lang="ts">
 import useGame from './composables/useGame.js'
-import { index, SHAPES } from './lib/game.js'
+import { index, landingPiece, pieceCells, SHAPES } from './lib/game.js'
 import GameScene from './lib/Scene.js'
 
 const { game, view, layer, helpOpen, start, togglePause, changeView, openHelp, startMoving, stopMoving, rotatePiece, drop, setAccelerated } = useGame()
@@ -132,15 +132,32 @@ const boardDescription = computed(() => {
   const active = game.value.active
   return active === null ? '本局结束，三维棋盘' : `三维棋盘，当前方块：${SHAPES[active.kind].name}，高度 ${active.position.y + 1}`
 })
+const landingCells = computed(() => {
+  const { active, board, status } = game.value
+  return active === null || status === 'ready' ? [] : pieceCells(landingPiece(board, active))
+})
+const landingRange = computed(() => {
+  const heights = landingCells.value.map(cell => cell.y + 1)
+  const bottom = Math.min(...heights)
+  const top = Math.max(...heights)
+  return bottom === top ? `${bottom}` : `${bottom}–${top}`
+})
 const layerCells = computed(() => {
   return Array.from({ length: 36 }, (_, i) => {
     let x = i % 6
     let z = Math.floor(i / 6)
     for (let turn = 0; turn < view.value; turn++) [x, z] = [z, 5 - x]
-    return game.value.board[index(x, layer.value - 1, z)]
+    return {
+      filled: game.value.board[index(x, layer.value - 1, z)] !== 0,
+      landing: landingCells.value.some(cell => cell.x === x && cell.y === layer.value - 1 && cell.z === z)
+    }
   })
 })
-const layerCount = computed(() => layerCells.value.filter(Boolean).length)
+const layerCount = computed(() => layerCells.value.filter(cell => cell.filled).length)
+
+watch([() => game.value.locks, () => landingCells.value.map(cell => `${cell.x},${cell.y},${cell.z}`).join('|')], () => {
+  if (landingCells.value.length > 0) layer.value = Math.min(...landingCells.value.map(cell => cell.y)) + 1
+})
 
 function focusBoard (): void {
   void nextTick(() => playArea.value!.focus({ preventScroll: true }))
