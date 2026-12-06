@@ -22,7 +22,7 @@ export default function useGame (): {
   const layer = ref(1)
   const helpOpen = ref(false)
   const accelerated = ref(false)
-  const interval = computed(() => accelerated.value ? 45 : Math.max(120, 900 - (game.value.level - 1) * 75))
+  const interval = computed(() => accelerated.value ? 45 : Math.max(700, 2000 - (game.value.level - 1) * 60))
   let fallTimer: ReturnType<typeof setTimeout>
   let moveTimer: ReturnType<typeof setTimeout>
 
