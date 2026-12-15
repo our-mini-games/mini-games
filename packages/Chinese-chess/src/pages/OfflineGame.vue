@@ -1,97 +1,95 @@
 <template>
-  <div class="offline-game">
-    <header class="header">
-      <a-button
-        @click="handleBack"
-      >
-        退出
-      </a-button>
-
-      <h1 class="title">OFFLINE</h1>
-
-      <a-button
-        class="btn-restart"
-        @click="handleRestart"
-      >
-        重新开始
-      </a-button>
-
-      <a-button
-        :type="manualDrawerVisible ? 'primary' : 'dashed'"
-        @click="manualDrawerVisible = !manualDrawerVisible"
-      >
-        查看棋谱
-      </a-button>
+  <div class="match offline-game">
+    <header class="match-header">
+      <button @click="handleBack"><LeftOutlined /> 退出</button>
+      <h1>
+        <button @click="openSettings">{{ gameMode === 'pve' ? '人机对战' : '同屏双人' }} <DownOutlined /></button>
+      </h1>
+      <span>{{ manual.length }} 手</span>
     </header>
 
-    <div class="mode-selector">
-      <a-radio-group v-model:value="gameMode" button-style="solid">
-        <a-radio-button value="pvp">人人对战</a-radio-button>
-        <a-radio-button value="pve">人机对战</a-radio-button>
-      </a-radio-group>
+    <div class="table">
+      <camp-seat
+        class="opponent"
+        :camp="Camp.BLACK"
+        :name="gameMode === 'pve' ? '电脑' : '黑方'"
+        :detail="gameMode === 'pve' ? levels[difficulty] : ''"
+        :active="turn === Camp.BLACK"
+        :status="aiThinking ? '思考中…' : turn === Camp.BLACK ? '黑方走棋' : ''"
+      />
+      <div class="board-space"><div ref="offlineMainRef" class="board"></div></div>
+      <camp-seat
+        class="self"
+        :camp="Camp.RED"
+        :name="gameMode === 'pve' ? '我' : '红方'"
+        :active="turn === Camp.RED"
+        :status="turn === Camp.RED ? (gameMode === 'pve' ? '轮到你了' : '红方走棋') : !turn ? '对局结束' : ''"
+      />
+    </div>
 
-      <template v-if="gameMode === 'pve'">
-        <a-select v-model:value="difficulty" style="width: 120px">
-          <a-select-option value="easy">简单</a-select-option>
-          <a-select-option value="medium">中等</a-select-option>
-          <a-select-option value="hard">困难</a-select-option>
-        </a-select>
+    <aside class="match-side">
+      <h2>棋谱</h2>
+      <game-aside-manual />
+    </aside>
+    <footer class="actions">
+      <button class="compact-only" @click="manualDrawerVisible = true"><ProfileOutlined />棋谱</button>
+      <button @click="handleRestart"><ReloadOutlined />重新开始</button>
+      <button @click="openSettings"><SettingOutlined />对局设置</button>
+    </footer>
+
+    <drawer v-model:open="manualDrawerVisible" title="棋谱"><game-aside-manual /></drawer>
+    <drawer v-model:open="settingsOpen" title="对局设置">
+      <div class="options">
+        <button :aria-pressed="nextMode === 'pvp'" @click="nextMode = 'pvp'">同屏双人</button>
+        <button :aria-pressed="nextMode === 'pve'" @click="nextMode = 'pve'">人机对战</button>
+      </div>
+      <template v-if="nextMode === 'pve'">
+        <h3>电脑难度</h3>
+        <div class="options">
+          <button v-for="(label, key) in levels" :key="key" :aria-pressed="nextLevel === key" @click="nextLevel = key">
+            {{ label }}
+          </button>
+        </div>
       </template>
-    </div>
-
-    <div v-if="aiThinking" class="ai-thinking">
-      <a-spin /> AI 思考中...
-    </div>
-
-    <div ref="offlineMainRef" class="offline-game-container"></div>
-
-    <drawer
-      v-model:open="manualDrawerVisible"
-      title="棋谱"
-      class="drawer"
-      width="80%"
-    >
-      <ul
-        class="list manual-list"
-      >
-        <li
-          v-for="(item, index) of (context?.manual ?? [])"
-          :key="item.value + item.camp + index"
-          class="manual-item"
-        >
-          <a-badge
-            :color="colorMapper[item.camp]"
-            :text="`[${index + 1}] ${item.value}`"
-          />
-        </li>
-      </ul>
+      <button class="ink-button" @click="applySettings">
+        {{ settingsChanged && manual.length ? '重新开局' : '完成' }}
+      </button>
     </drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { GameMode, colorMapper } from '@/definitions/index.js'
+import { GameMode } from '@/definitions/index.js'
 import { message } from 'ant-design-vue'
 import { Camp, createServer, createGameInterface, GameContext, GameStatus, switchCamp } from 'chinese-chess-service'
-import { ChessAI, type AIDifficulty } from '@/libs/AI.js'
+import type { AIDifficulty, Move, SearchRequest } from '@/libs/AI.js'
+import ChessWorker from '@/libs/ai.worker.ts?worker'
 
+import useBoardSize from '@/composables/useBoardSize.js'
+import GameAsideManual from './OnlineGame/GameAsideManual.vue'
 import Drawer from '@/components/Drawer.vue'
 
+const props = defineProps<{ againstComputer: boolean }>()
 const emits = defineEmits<(e: 'update:mode', mode: GameMode | null) => void>()
 
 const resources = inject('resources', ref<any>({}))
 const offlineMainRef = ref<HTMLElement | null>(null)
 const manualDrawerVisible = ref(false)
+const settingsOpen = ref(false)
+const levels = { easy: '简单', medium: '中等', hard: '困难' }
 
 // AI 相关状态
-const gameMode = ref<'pvp' | 'pve'>('pvp')
+const gameMode = ref<'pvp' | 'pve'>(props.againstComputer ? 'pve' : 'pvp')
 const difficulty = ref<AIDifficulty>('medium')
 const aiThinking = ref(false)
-const ai = ref<ChessAI | null>(null)
+let worker: Worker | undefined
 
 const server = createServer()
-const context = ref<GameContext | null>(null)
-const gameInterface = ref<ReturnType<typeof createGameInterface> | null>(null)
+const context = shallowRef<GameContext | null>(null)
+const manual = computed(() => context.value?.manual.slice() ?? [])
+const turn = computed(() => context.value?.status === GameStatus.Playing ? context.value.currentCamp : null)
+provide('manual', manual)
+const gameInterface = shallowRef<ReturnType<typeof createGameInterface> | null>(null)
 
 const user1 = { id: '1', nickname: '用户A', firstCamp: Camp.RED, isReady: false }
 const user2 = { id: '2', nickname: '用户B', firstCamp: Camp.BLACK, isReady: false }
@@ -99,24 +97,26 @@ const user2 = { id: '2', nickname: '用户B', firstCamp: Camp.BLACK, isReady: fa
 server.join(user1)
 server.join(user2)
 
-// 监听游戏模式变化，初始化 AI
-watch(gameMode, (newMode) => {
-  if (newMode === 'pve') {
-    ai.value = new ChessAI(difficulty.value, Camp.BLACK)
-    handleRestart()
-  } else {
-    ai.value = null
-    handleRestart()
-  }
-})
+const nextMode = ref(gameMode.value)
+const nextLevel = ref(difficulty.value)
+const settingsChanged = computed(() => nextMode.value !== gameMode.value || nextLevel.value !== difficulty.value)
 
-// 监听难度变化，重新初始化 AI
-watch(difficulty, (newDifficulty) => {
-  if (gameMode.value === 'pve') {
-    ai.value = new ChessAI(newDifficulty, Camp.BLACK)
+function openSettings () {
+  nextMode.value = gameMode.value
+  nextLevel.value = difficulty.value
+  settingsOpen.value = true
+}
+
+function applySettings () {
+  settingsOpen.value = false
+  if (settingsChanged.value) {
+    gameMode.value = nextMode.value
+    difficulty.value = nextLevel.value
     handleRestart()
   }
-})
+}
+
+onBeforeUnmount(stopAI)
 
 onMounted(() => {
   if (offlineMainRef.value) {
@@ -164,30 +164,46 @@ onMounted(() => {
   }
 })
 
-const handleContextChange = (value: GameContext) => {
-  context.value = value
+useBoardSize(offlineMainRef, gameInterface, board => {
+  board.setResource(resources.value)
+  drawPosition(server.context)
+})
 
+watch(resources, value => {
+  const board = gameInterface.value!
+  board.setResource(value)
+  board.clearMain()
+  board.drawChessPieces(server.context.chessPieces)
+})
+
+function drawPosition (value: GameContext) {
   if (gameInterface.value) {
     gameInterface.value.clearAll()
-    gameInterface.value.drawChessPieces(context.value.chessPieces)
+    gameInterface.value.drawChessPieces(value.chessPieces)
 
-    if (context.value.activePiece) {
+    if (value.activePiece) {
       gameInterface.value.activePieceAnimation.stop()
-      gameInterface.value.activePieceAnimation.run(context.value.activePiece)
+      gameInterface.value.activePieceAnimation.run(value.activePiece)
     } else {
       gameInterface.value.activePieceAnimation.stop()
     }
 
-    if (context.value.allowPoints) {
-      gameInterface.value.drawAllowPoints(context.value.allowPoints)
+    if (value.allowPoints) {
+      gameInterface.value.drawAllowPoints(value.allowPoints)
     }
 
-    if (context.value.movePath.length > 0) {
-      console.log(switchCamp(context.value.currentCamp))
-      gameInterface.value.drawCurrentStop(context.value.movePath.at(-1)!, switchCamp(context.value.currentCamp))
-      gameInterface.value.drawLastStop(context.value.movePath[0], switchCamp(context.value.currentCamp))
+    if (value.movePath.length > 0) {
+      gameInterface.value.drawCurrentStop(value.movePath.at(-1)!, switchCamp(value.currentCamp))
+      gameInterface.value.drawLastStop(value.movePath[0], switchCamp(value.currentCamp))
     }
+  }
+}
 
+const handleContextChange = (value: GameContext) => {
+  context.value = value
+  triggerRef(context)
+  drawPosition(value)
+  if (gameInterface.value) {
     if (context.value.message.length > 0) {
       const msg = context.value.message.shift()
       if (msg.type === 'animation') {
@@ -198,7 +214,6 @@ const handleContextChange = (value: GameContext) => {
     }
 
     if (context.value.status === GameStatus.Finished) {
-      console.log(context.value.manual)
       message.info('游戏结束')
     }
 
@@ -209,32 +224,40 @@ const handleContextChange = (value: GameContext) => {
   }
 }
 
-const triggerAIMove = async () => {
-  if (!ai.value || aiThinking.value) return
+function stopAI () {
+  worker?.terminate()
+  worker = undefined
+  aiThinking.value = false
+}
+
+function triggerAIMove () {
+  if (aiThinking.value) return
 
   aiThinking.value = true
-
-  // 使用 setTimeout 让 UI 有时间更新
-  await new Promise(resolve => setTimeout(resolve, 100))
-
-  try {
-    const move = ai.value.getBestMove({
-      ...context.value,
-      server,
-    })
-
+  const current = new ChessWorker()
+  worker = current
+  current.onmessage = ({ data: move }: MessageEvent<Move | null>) => {
+    if (worker !== current) return
+    // 选中棋子也会触发局面更新，落子完成前保持思考状态。
     if (move) {
-      // 模拟 AI 点击起点
-      server.moveOrSelect(user2, { x: move.from.x, y: move.from.y })
-      // 模拟 AI 点击终点
-      server.moveOrSelect(user2, { x: move.to.x, y: move.to.y })
+      server.moveOrSelect(user2, move.from)
+      server.moveOrSelect(user2, move.to)
     }
-  } catch (error) {
-    console.error('AI move error:', error)
-  } finally {
-    aiThinking.value = false
+    stopAI()
   }
+  current.onerror = () => {
+    if (worker !== current) return
+    stopAI()
+    message.error('电脑走棋失败，请重新开始')
+  }
+  const request: SearchRequest = {
+    chessPieces: server.context.chessPieces,
+    currentCamp: server.context.currentCamp,
+    difficulty: difficulty.value
+  }
+  current.postMessage(request)
 }
+
 const runAnimation = (name: string) => {
   if (!gameInterface.value) {
     return
@@ -262,11 +285,7 @@ const runTips = (content: string) => {
 }
 
 const handleRestart = () => {
-  // 如果是人机模式，初始化 AI
-  if (gameMode.value === 'pve') {
-    ai.value = new ChessAI(difficulty.value, Camp.BLACK)
-  }
-
+  stopAI()
   server.readyOrCancelReady(user1, true)
   server.readyOrCancelReady(user2, true)
   server.restart()
@@ -276,71 +295,21 @@ const handleBack = (): void => {
   emits('update:mode', null)
 }
 </script>
-
-<style lang="scss" scoped>
-.offline-game {
+<style scoped lang="scss">
+.options {
   display: flex;
-  flex-direction: column;
-  width: 100vw;
-  height: 100vh;
-  gap: 16px;
-
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px;
-
-    .title {
-      flex: 1;
-      margin: 0;
-      font-size: 16px;
-      text-align: center;
-    }
-
-    .btn-restart {
-      margin-left: auto
-    }
-  }
-
-  .mode-selector {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-  }
-
-  .ai-thinking {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 14px;
-    color: #666;
-  }
-
-  .offline-game-container {
+  gap: 6px;
+  margin-bottom: 20px;
+  button {
     flex: 1;
-    position: relative;
-    min-height: 0;
-    margin-bottom: 32px;
-  }
-}
-
-.manual-list {
-  height: 100%;
-  padding: 16px 0;
-
-  .manual-item {
-    display: inline-block;
-    width: 50%;
-    margin: 4px 0;
-    padding: 0 16px;
-
-    &:nth-child(even) {
-      text-align: left;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    &[aria-pressed=true] {
+      border-color: var(--red);
+      background: #a7342110;
+      color: var(--red);
     }
   }
 }
+h3 { font-size: 15px; margin-bottom: 8px; }
 </style>

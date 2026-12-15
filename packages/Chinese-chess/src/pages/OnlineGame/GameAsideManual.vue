@@ -1,63 +1,56 @@
 <template>
   <section class="section manual-wrapper">
-    <ul
-      class="list manual-list"
-      ref="manualListRef"
-    >
-      <li
-        v-for="(item, index) of manual"
-        :key="item.value + item.camp + index"
-        class="manual-item"
-      >
-        <a-badge
-          :color="colorMapper[item.camp]"
-          :text="`[${index + 1}] ${item.value}`"
-        />
+    <p v-if="!manual.length" class="empty">暂无着法</p>
+    <ol v-else ref="manualListRef" class="manual-list">
+      <li v-for="(item, index) of manual" :key="index" class="manual-item" :class="item.camp">
+        <small>{{ index + 1 }}</small>{{ item.value }}
       </li>
-    </ul>
+    </ol>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ComputedRef } from 'vue'
-import { Camp } from 'chinese-chess-service'
-import { colorMapper } from '@/definitions/index.js'
+import type { ComputedRef } from 'vue'
+import type { GameContext } from 'chinese-chess-service'
 
 const manualListRef = ref<HTMLElement | null>(null)
-
-const manual = inject<ComputedRef<Array<{
-  camp: Camp
-  value: string
-}>>>('manual')
-watch(() => manual?.value, () => {
-  nextTick(() => {
-    if (manualListRef.value) {
-      manualListRef.value.scroll(0, manualListRef.value.scrollHeight + 32)
-    }
-  })
+const manual = inject<ComputedRef<GameContext['manual']>>('manual')!
+watch(() => manual.value.length, async () => {
+  await nextTick()
+  const list = manualListRef.value
+  if (list) list.scrollTop = list.scrollHeight
 }, { immediate: true })
 </script>
 
-<style lang="scss" scoped>
-.manual-wrapper {
+<style scoped lang="scss">
+.manual-wrapper { height: 100%; min-height: 0; }
+.empty {
+  margin: 0;
   height: 100%;
-  background-color: #fff;
-  overflow-y: auto;
-
-  .list {
-    height: 100%;
-    padding: 16px 0;
-
-    .manual-item {
-      display: inline-block;
-      width: 50%;
-      margin: 4px 0;
-      padding: 0 16px;
-
-      &:nth-child(even) {
-        text-align: left;
-      }
-    }
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.manual-list {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  align-content: start;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+}
+.manual-item {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font: 16px var(--serif);
+  &.red { color: var(--red); }
+  small {
+    display: inline-block;
+    color: var(--muted);
+    width: 30px;
+    font: 12px system-ui;
   }
 }
 </style>

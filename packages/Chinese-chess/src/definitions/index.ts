@@ -1,6 +1,5 @@
 import { Point } from '@/libs/Point.js'
 import { Soldier, BigGun, Horse, Vehicle, Elephant, Scholar, Boss } from '@/libs/PieceObject.js'
-export const USER_INFO_KEY = 'CHINESE_CHESS_USER_INFO'
 export const NICKNAME_KEY = 'CHINESE_CHESS_NICKNAME'
 
 export type ChessPieceValue =
@@ -9,7 +8,8 @@ export type ChessPieceValue =
 
 export enum GameMode {
   OFFLINE,
-  ONLINE
+  ONLINE,
+  COMPUTER
 }
 
 export enum Camp {

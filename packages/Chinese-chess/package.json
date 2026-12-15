@@ -25,7 +25,6 @@
     "ant-design-vue": "catalog:",
     "chinese-chess-service": "catalog:",
     "lodash.clonedeep": "catalog:",
-    "socket.io-client": "catalog:",
     "vue": "catalog:"
   }
 }

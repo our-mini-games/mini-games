@@ -1,68 +1,33 @@
 <template>
-  <section class="mode-selector">
-    <h2 class="title">请选择模式</h2>
-
-    <div class="modes">
-      <a-button
-        v-for="mode of modes"
-        :key="mode.value"
-        type="primary"
-        class="btn btn-mode"
-        @click="handleChangeMode(mode.value)"
-      >
-        {{ mode.label }}
-      </a-button>
-    </div>
-  </section>
+  <div class="modes">
+    <button class="ink-button" @click="emit('update:mode', GameMode.COMPUTER)">人机对战</button>
+    <button class="secondary" @click="emit('update:mode', GameMode.OFFLINE)">同屏双人</button>
+    <button class="secondary" @click="emit('update:mode', GameMode.ONLINE)">在线对战</button>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { GameMode } from '../definitions/index.js'
-
-const emits = defineEmits<(e: 'update:mode', value: GameMode) => void>()
-
-const modes = [
-  { value: GameMode.OFFLINE, label: '单机游戏' },
-  { value: GameMode.ONLINE, label: '在线对战' }
-]
-
-const handleChangeMode = (mode: GameMode): void => {
-  emits('update:mode', mode)
-}
+import { GameMode } from '@/definitions/index.js'
+const emit = defineEmits<(e: 'update:mode', value: GameMode) => void>()
 </script>
 
 <style lang="scss" scoped>
-.mode-selector {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-
-  .title {
-    text-align: center;
+.modes {
+  display: grid;
+  gap: 16px;
+  width: 78%;
+  margin: auto;
+  button:not(.ant-btn) {
+    min-height: 58px;
+    font: 25px var(--brush);
+    letter-spacing: .14em;
+    border-radius: 6px;
+    box-shadow: 0 4px 15px #392e1f16, inset 0 0 0 3px #ffffff26;
   }
-
-  .modes {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 16px 0;
-
-    .btn-mode {
-      width: 240px;
-      height: 64px;
-      padding-left: 0;
-      border: 0;
-      font-size: 24px;
-      box-shadow: unset;
-      background: url(@/assets/imgs/btn1.png) no-repeat center center / 100% 100%;
-
-      &:hover {
-        color: var(--red);
-      }
-    }
+  .secondary {
+    background: #fffcf3ec;
+    border: 1px solid #635d50;
+    &:hover { color: var(--red); border-color: var(--red); }
   }
 }
 </style>

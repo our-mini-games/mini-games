@@ -1,104 +1,69 @@
 <template>
-  <div
-    class="camp-seat"
-    :class="[
-      user?.camp
-    ]"
-  >
-    <div class="finger-wrapper">
-      <div
-        v-show="isActive"
-        class="icon icon-finger"
-      ></div>
-    </div>
-
-    <icon-seat
-      class="icon icon-seat"
-      :empty="!user"
-    />
-
-    <div class="nickname">
-      {{ user?.nickname || '空' }}{{ user?.offline ? '(掉线了~)' : '' }}
-    </div>
-
-    <div v-if="context?.status === GameStatus.Init && user?.isReady" class="ready-state">
-      已准备
-    </div>
+  <div class="camp-seat" :class="[camp, { active }]">
+    <span class="disc">{{ camp === Camp.RED ? '帅' : '将' }}</span>
+    <strong>{{ name }}</strong>
+    <span v-if="detail" class="detail">{{ detail }}</span>
+    <span v-if="status" class="turn" aria-live="polite">{{ status }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Camp, type UserLike, GameContext, GameStatus } from 'chinese-chess-service'
-// import { ComputedRef } from 'vue'
-
-const props = defineProps<{
-  user?: UserLike
-  isSpectator?: boolean
+import { Camp } from 'chinese-chess-service'
+defineProps<{
+  camp: Camp
+  name: string
+  detail?: string
+  status?: string
+  active: boolean
 }>()
-
-const context = inject('context', ref<GameContext | null>(null))
-
-// const seatCamp = computed(() => {
-//   return props.isSelf
-//     ? user.camp === Camp.BLACK
-//       ? 'black'
-//       : 'red'
-//     : currentUserCamp.value === Camp.BLACK
-//       ? 'red'
-//       : 'black'
-// })
-
-const isActive = computed(() => {
-  if (props.isSpectator) {
-    return false
-  }
-
-  return props.user?.camp === Camp.RED
-    ? context.value?.currentCamp === Camp.RED
-    : context.value?.currentCamp === Camp.BLACK
-})
 </script>
 
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .camp-seat {
+  --camp: var(--ink);
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 32px;
-
-  &.black {
-    --color: var(--black);
-  }
-
-  &.red {
-    --color: var(--red);
-  }
-
-  .icon-finger {
-    width: 32px;
-    height: 32px;
-    background-size: 32px 32px;
-    background-image: url(@/assets/icons/finger.svg);
-    animation: 1s ease-out poke infinite;
-  }
-
-  .icon-seat {
-    fill: var(--color);
-  }
-
-  .nickname {
-    color: var(--color);
+  gap: 9px;
+  padding: 0 12px;
+  min-width: 0;
+  height: 46px;
+  font-size: 15px;
+  &.red { --camp: var(--red); }
+  strong {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
   }
 }
-
-@keyframes poke {
-  0%, 30%, 60%, 100% {
-    transform: translateX(0);
-  }
-
-  15%, 45% {
-    transform: translateX(6px);
-  }
+.disc {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font: 20px var(--brush);
+  color: var(--camp);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px currentColor;
 }
+.detail { color: var(--muted); font-size: 13px; }
+.turn {
+  margin-left: auto;
+  color: var(--camp);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.active .turn::before {
+  content: '';
+  display: inline-block;
+  margin: 0 7px 2px 0;
+  background: currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  animation: breathe 1.8s infinite alternate;
+}
+@keyframes breathe { to { opacity: .45; } }
 </style>

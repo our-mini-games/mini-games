@@ -30,7 +30,7 @@
         v-model:value="msg"
         allow-clear
         class="msg-input"
-        placeholder="按「回车」键发送"
+        placeholder="输入消息"
         style="width: 70%"
         @keydown="handleInputKeydown"
       />
@@ -56,7 +56,7 @@ const chatList = inject('chatList', ref<ChatInfo[]>([]))
 const currentUser = inject('currentUser', ref<User | null>(null))
 
 const msg = ref<string>()
-let lastTime = Date.now()
+let lastTime = 0
 
 const chatListRef = ref<HTMLElement | null>(null)
 
@@ -69,7 +69,7 @@ watch(chatList, () => {
 }, { deep: true, immediate: true })
 
 const handleInputKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Enter' && msg.value) {
+  if (!e.isComposing && e.key === 'Enter' && msg.value) {
     handleSend()
   }
 }
@@ -82,7 +82,7 @@ const handleSend = () => {
   const currentTime = Date.now()
   if (currentTime - lastTime < 1000) {
     message.destroy()
-    message.info('喝杯茶休息一下吧')
+    message.info('发送过快，请稍后再试')
     return
   }
 
@@ -97,13 +97,15 @@ const handleSend = () => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background-color: #fff;
+  min-height: 0;
   overflow-y: auto;
 
   .list {
     flex: 1;
     min-height: 0;
-    padding: 16px;
+    padding: 6px 0;
+    list-style: none;
+    overflow-y: auto;
 
     .chat-item {
 

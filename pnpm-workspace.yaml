@@ -14,7 +14,7 @@ catalog:
   '@vitejs/plugin-vue': ^4.6.2
   '@vue/eslint-config-standard-with-typescript': ^8.0.0
   ant-design-vue: ^4.2.6
-  chinese-chess-service: ^0.0.35
+  chinese-chess-service: ^0.0.36
   commitizen: ^4.3.1
   cz-conventional-changelog: ^3.3.0
   eslint: ^8.57.1
@@ -30,7 +30,6 @@ catalog:
   lodash.clonedeep: ^4.5.0
   lodash.throttle: ^4.1.1
   sass: ^1.85.1
-  socket.io-client: ^4.8.1
   typescript: ^4.9.5
   unit-path: ^0.0.4
   unplugin-auto-import: ^0.19.0

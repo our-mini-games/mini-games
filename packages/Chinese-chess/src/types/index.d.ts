@@ -6,7 +6,6 @@ export type VoidFunction = () => void
 export interface User {
   id: string
   nickname: string
-  socketId: string
   isReady?: boolean
 }
 

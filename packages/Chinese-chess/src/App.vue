@@ -1,61 +1,39 @@
 <template>
   <a-config-provider
-    :theme="{
-      algorithm: theme.defaultAlgorithm
-    }"
+    :theme="{ token: { colorPrimary: '#a23527', colorText: '#243132', colorTextPlaceholder: '#68675f', colorBgContainer: '#fffcf5', controlHeight: 44, fontSize: 16 } }"
   >
-    <div class="chinese-chess">
-      <a-button v-if="loading" @click="loading = false">放弃加载资源</a-button>
-      <a-spin
-        :spinning="loading"
-        tip="资源加载中..."
-      >
-        <a-input
-          v-if="!nickname"
-          placeholder="请输入您的昵称，按“回车”提交"
-          style="position: fixed; left: 50%; top: 50%; width: 300px; transform: translate(-50%, -50%);"
-          @keydown="handleMouseDown"
-        />
-
-        <template v-else>
-          <mode-selector
-            v-if="currentMode === null"
-            v-model:mode="currentMode"
-          />
-
-          <offline-game
-            v-else-if="currentMode === GameMode.OFFLINE"
-            v-model:mode="currentMode"
-          />
-
-          <online-game
-            v-else
-            v-model:mode="currentMode"
-          />
-        </template>
-      </a-spin>
+    <main v-if="currentMode === null" class="home">
+      <section class="welcome">
+        <h1>中国象棋</h1>
+        <form v-if="!nickname" @submit.prevent="saveNickname">
+          <a-input v-model:value="draft" aria-label="昵称" placeholder="输入昵称" enterkeyhint="done" />
+          <button class="ink-button" :disabled="!draft.trim()">进入棋局</button>
+        </form>
+        <mode-selector v-else v-model:mode="currentMode" />
+      </section>
+    </main>
+    <online-game v-else-if="currentMode === GameMode.ONLINE" v-model:mode="currentMode" />
+    <offline-game v-else v-model:mode="currentMode" :against-computer="currentMode === GameMode.COMPUTER" />
+    <div v-if="loading" class="loading">
+      <a-spin size="small" /> 正在加载棋盘
+      <button @click="loading = false">跳过</button>
     </div>
   </a-config-provider>
 </template>
 
 <script setup lang="ts">
-import { theme } from 'ant-design-vue'
 import { GameMode, NICKNAME_KEY } from './definitions/index.js'
 import OnlineGame from './pages/OnlineGame/index.vue'
 import { loadResources } from '@/libs/Resource.js'
 
 const OfflineGame = defineAsyncComponent(() => import('./pages/OfflineGame.vue'))
-
 const currentMode = ref<GameMode | null>(null)
-
-const nickname = ref('')
+const nickname = ref(localStorage.getItem(NICKNAME_KEY) ?? '')
+const draft = ref('')
 const resources = ref<any>({})
-const loading = ref(false)
+const loading = ref(true)
 
 onMounted(async () => {
-  nickname.value = localStorage.getItem(NICKNAME_KEY) ?? ''
-
-  loading.value = true
   try {
     resources.value = await loadResources()
   } catch (err) {
@@ -66,30 +44,61 @@ onMounted(async () => {
   }
 })
 
-const handleMouseDown = (e: KeyboardEvent): void => {
-  const target = e.target as HTMLInputElement
-  if (e.key === 'Enter' && target.value.trim()) {
-    nickname.value = target.value.trim()
-
-    localStorage.setItem(NICKNAME_KEY, nickname.value)
-  }
+function saveNickname () {
+  nickname.value = draft.value.trim()
+  localStorage.setItem(NICKNAME_KEY, nickname.value)
 }
 
 provide('resources', resources)
 provide('nickname', nickname)
 </script>
 
-<style lang="scss" scoped>
-.chinese-chess {
-  width: 100vw;
-  height: 100vh;
-
-  @media screen and (max-width: 640px) {
-    height: calc(100vh - 98px); // 预留点空间，底部看不到啊兄弟
+<style scoped lang="scss">
+.home, .loading {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+}
+.home { padding: 32px 16px 10dvh; }
+.welcome {
+  width: min(100%, 350px);
+  text-align: center;
+  h1 {
+    font: clamp(54px, 15vw, 84px)/1.2 var(--brush);
+    color: var(--ink);
+    margin: 0 0 clamp(28px, 6dvh, 60px);
+    text-shadow: 0 2px 12px var(--paper);
   }
-
-  .ant-spin-nested-loading {
-    height: 100%;
+  h1::after {
+    content: '';
+    display: block;
+    margin: 12px auto 0;
+    height: 3px;
+    width: 100px;
+    background: var(--red);
+    clip-path: polygon(0 60%, 40% 0, 100% 25%, 60% 100%);
   }
+  form { display: grid; gap: 14px; width: 85%; margin: auto; }
+  input { height: 50px; text-align: center; background: #fffdf5ee; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .home { padding: 16px; }
+  .welcome {
+    display: flex;
+    width: min(88%, 700px);
+    align-items: center;
+    gap: 32px;
+    h1 { font-size: clamp(40px, 8vw, 66px); margin: 0; white-space: nowrap; }
+  }
+}
+.loading {
+  position: fixed;
+  inset: 0;
+  background: #fffcf2ee;
+  z-index: 1000;
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 12px;
+  button { color: var(--red); }
 }
 </style>

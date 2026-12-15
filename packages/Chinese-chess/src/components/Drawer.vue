@@ -1,76 +1,69 @@
 <template>
   <Teleport to="body">
-    <div class="drawer">
-      <div v-if="open" class="drawer-mask" @click="close"></div>
-      <div v-if="open" class="drawer-container" :style="{ width }">
-        <h2 class="title">
-          {{ title }}
-
-          <close-outlined @click="close" />
-        </h2>
-        <div class="drawer-body">
-          <slot />
-        </div>
+    <Transition name="sheet">
+      <div v-if="open" class="drawer" @keydown.esc="close">
+        <div class="drawer-mask" @click="close"></div>
+        <section class="drawer-container" role="dialog" aria-modal="true" :aria-label="title">
+          <header>
+            <h2>{{ title }}</h2>
+            <button aria-label="关闭" @click="close"><CloseOutlined /></button>
+          </header>
+          <div class="drawer-body"><slot /></div>
+        </section>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
-  open: boolean
-  title?: string
-  width?: string | number
-}>(), {
-  width: '40%'
-})
-
-const emits = defineEmits<(e: 'update:open', value: boolean) => void>()
-
-const close = () => {
-  emits('update:open', false)
-}
+defineProps<{ open: boolean, title: string }>()
+const emit = defineEmits<(e: 'update:open', value: boolean) => void>()
+const close = () => emit('update:open', false)
 </script>
 
 <style lang="scss" scoped>
+.drawer, .drawer-mask { position: fixed; inset: 0; }
 .drawer {
-  .drawer-mask {
-    position: fixed;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 999;
-    background-color: rgba($color: #000000, $alpha: 0.5);
+  z-index: 950;
+  display: grid;
+  place-items: center;
+}
+.drawer-mask { background: rgba(26, 35, 35, .42); }
+.drawer-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  width: min(420px, 100%);
+  max-height: 94dvh;
+  border-radius: 15px;
+  padding: 8px 20px max(20px, env(safe-area-inset-bottom));
+  box-shadow: 0 16px 60px #24262233;
+  @media (max-width: 600px) {
+    align-self: end;
+    border-radius: 18px 18px 0 0;
   }
-
-  .drawer-container {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    right: 0;
-    top: 0;
-    z-index: 1000;
-    height: 100%;
-    background-color: #fff;
-
-    .title {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0 16px;
-      height: 44px;
-      margin: 0;
-      border-bottom: 1px solid #404040;
-    }
-
-    .drawer-body {
-      flex: 1;
-      min-height: 0;
-      padding: 16px;
-      overflow-y: auto;
-      box-sizing: border-box;
-    }
-  }
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+  h2 { font: 24px var(--brush); margin: 0; }
+  button { margin-right: -12px; }
+}
+.drawer-body {
+  overflow: auto;
+  min-height: 0;
+  :deep(.section) { height: min(55dvh, 440px); }
+}
+.sheet-enter-active, .sheet-leave-active {
+  transition: opacity .18s;
+  .drawer-container { transition: transform .18s; }
+}
+.sheet-enter-from, .sheet-leave-to {
+  opacity: 0;
+  .drawer-container { transform: translateY(32px); }
 }
 </style>
