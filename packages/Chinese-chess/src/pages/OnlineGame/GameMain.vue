@@ -4,13 +4,13 @@
       <a-button
         class="btn-back"
         size="small"
-        @click="handleRoomLeave(currentRoom?.id)"
+        @click="emit('leave')"
       >
         <LeftOutlined />
         退出
       </a-button>
       <h1 class="title">
-        {{ currentRoom?.name }}
+        {{ waiting ? '等待答复' : '好友对战' }}
       </h1>
 
       <div class="mini-operations">
@@ -57,7 +57,7 @@
         />
       </main>
 
-      <footer v-if="isPlayer" class="footer">
+      <footer v-if="isPlayer && !waiting" class="footer">
         <template v-if="[GameStatus.Init, GameStatus.Finished].includes(gameStatus)">
           <a-button
             :type="selfPlayer?.isReady ? 'primary' : 'default'"
@@ -88,7 +88,7 @@
           <a-button
             class="btn"
             type="dashed"
-            :disabled="context?.currentCamp === currentUserCamp"
+            :disabled="!manual.length || context?.currentCamp === currentUserCamp"
             @click="handleRequestUndo"
           >
             悔棋
@@ -115,16 +115,17 @@
 </template>
 
 <script setup lang="ts">
-import events from '@/definitions/events.js'
-import { Room } from '@/types/index.js'
+import type { Action } from '@/libs/OnlineMatch.js'
 import { createGameInterface, GameStatus, Camp, switchCamp, type GameContext, type UserLike } from 'chinese-chess-service/client'
-import { Socket } from 'socket.io-client'
 import { Modal, message } from 'ant-design-vue'
 import GameAside from './GameAside.vue'
 import Drawer from '@/components/Drawer.vue'
 
-defineProps<{
-  handleRoomLeave: (roomId?: number | string) => void
+const props = defineProps<{ waiting: boolean }>()
+const emit = defineEmits<{
+  (e: 'action', value: Action): void
+  (e: 'chat', content: string): void
+  (e: 'leave'): void
 }>()
 
 const GameAsideChat = defineAsyncComponent(() => import('./GameAsideChat.vue'))
@@ -133,9 +134,7 @@ const GameAsideManual = defineAsyncComponent(() => import('./GameAsideManual.vue
 const chatDrawerVisible = ref(false)
 const manualDrawerVisible = ref(false)
 
-const socket = inject('socket', ref<Socket | null>(null))
 const context = inject('context', ref<GameContext | null>(null))
-const currentRoom = inject('currentRoom', ref<Room | null>())
 const currentUser = inject('currentUser', ref<UserLike | null>())
 const resources = inject('resources', ref<any>({}))
 
@@ -147,21 +146,16 @@ const gameInterface = ref<ReturnType<typeof createGameInterface> | null>(null)
 
 const manual = computed(() => context.value?.manual ?? [])
 
-onMounted(async () => {
+onMounted(() => {
   if (gameMainRef.value) {
     gameInterface.value = createGameInterface(resources.value)
     gameInterface.value.mount(gameMainRef.value as Element)
 
-    if (currentUserCamp.value === Camp.BLACK) {
-      gameInterface.value.setRotate(Math.PI)
-    }
+    handleContextChange(context.value!, gameInterface.value)
 
     gameInterface.value.mainCanvas.addEventListener('click', (e) => {
-      socket.value?.emit(events.game.pointer, {
-        userId: currentUser.value?.id,
-        roomId: currentRoom.value?.id,
-        point: gameInterface.value?.getPointer(e)
-      })
+      if (props.waiting || gameStatus.value !== GameStatus.Playing || context.value?.currentCamp !== currentUserCamp.value) return
+      emit('action', { type: 'move', point: gameInterface.value!.getPointer(e) })
     })
     gameInterface.value.on('animation:finished', type => {
       if (type !== 'win') {
@@ -178,6 +172,11 @@ onMounted(async () => {
       }
     })
   }
+})
+
+onBeforeUnmount(() => {
+  gameInterface.value!.clearAll()
+  gameInterface.value!.destroy(gameMainRef.value!)
 })
 
 const currentUserCamp = computed(() => {
@@ -224,24 +223,12 @@ const enemyPlayer = computed<any>(() => {
 const gameStatus = computed(() => context.value?.status ?? GameStatus.Init)
 
 const handleReadyBtnClick = () => {
-  if (socket.value && currentUser.value && currentRoom.value) {
-    socket.value.emit(events.game.ready, {
-      userId: currentUser.value.id,
-      roomId: currentRoom.value.id,
-      firstCamp: firstCamp.value
-    })
-  }
+  emit('action', { type: 'ready', firstCamp: firstCamp.value })
 }
 
-watch(context, () => {
-  if (gameInterface.value && context.value) {
-    handleContextChange(context.value, gameInterface.value as any)
-  } else if (!gameInterface.value) {
-    nextTick(() => {
-      handleContextChange(context.value!, gameInterface.value! as any)
-    })
-  }
-}, { immediate: true })
+watch(context, value => {
+  if (value) handleContextChange(value, gameInterface.value!)
+})
 
 watch(resources, () => {
   if (gameInterface.value) {
@@ -254,41 +241,34 @@ watch(resources, () => {
 }, { immediate: true })
 
 const handleContextChange = (context: GameContext, gameInterface: ReturnType<typeof createGameInterface>) => {
-  if (context.status === GameStatus.Playing || context.status === GameStatus.Finished) {
-    gameInterface.clearAll()
-    gameInterface.setRotate(currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
-    gameInterface.drawChessPieces(context.chessPieces)
+  gameInterface.clearAll()
+  gameInterface.setRotate(currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
+  gameInterface.drawChessPieces(context.chessPieces)
 
-    if (context.activePiece) {
-      if (context.players![context.currentCamp]!.id === currentUser.value!.id) {
-        gameInterface.activePieceAnimation.stop()
-        gameInterface.activePieceAnimation.run(context.activePiece, currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
-      }
-    } else {
+  if (context.activePiece) {
+    if (context.players![context.currentCamp]!.id === currentUser.value!.id) {
       gameInterface.activePieceAnimation.stop()
+      gameInterface.activePieceAnimation.run(context.activePiece, currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
     }
+  } else {
+    gameInterface.activePieceAnimation.stop()
+  }
 
-    if (context.allowPoints) {
-      gameInterface.drawAllowPoints(context.allowPoints)
-    }
+  if (context.allowPoints) {
+    gameInterface.drawAllowPoints(context.allowPoints)
+  }
 
-    if (context.movePath.length > 0) {
-      gameInterface.drawCurrentStop(context.movePath.at(-1)!, switchCamp(context.currentCamp))
-      gameInterface.drawLastStop(context.movePath[0], switchCamp(context.currentCamp))
-    }
+  if (context.movePath.length > 0) {
+    gameInterface.drawCurrentStop(context.movePath.at(-1)!, switchCamp(context.currentCamp))
+    gameInterface.drawLastStop(context.movePath[0], switchCamp(context.currentCamp))
+  }
 
-    if (context.message.length > 0) {
-      const msg = context.message.shift()
-      if (msg.type === 'animation') {
-        runAnimation(msg.content)
-      } else if (msg.type === 'tips') {
-        runTips(msg.content)
-      }
-    }
-
-    if (context.status === GameStatus.Finished) {
-      message.destroy()
-      message.info('游戏结束')
+  if (context.message.length > 0) {
+    const msg = context.message.shift()
+    if (msg.type === 'animation') {
+      runAnimation(msg.content)
+    } else if (msg.type === 'tips') {
+      runTips(msg.content)
     }
   }
 }
@@ -324,53 +304,24 @@ const runTips = (content: string) => {
 }
 
 const handleSwitchCamp = () => {
-  if (socket.value && currentUser.value && currentRoom.value) {
-    socket.value.emit(events.room.seatRequest, {
-      userId: currentUser.value.id,
-      roomId: currentRoom.value.id
-    })
-  }
+  emit('action', { type: 'request', kind: 'swap' })
 }
 
 const handleRequestUndo = () => {
   Modal.confirm({
-    title: '提示',
-    content: '确定要悔棋吗？好丢人的哦～',
-    onOk: () => {
-      if (socket.value && currentUser.value && currentRoom.value) {
-        socket.value.emit(events.game.undoRequest, {
-          userId: currentUser.value.id,
-          roomId: currentRoom.value.id
-        })
-      }
-    }
+    title: '向对方申请悔棋吗？',
+    onOk: () => emit('action', { type: 'request', kind: 'undo' })
   })
 }
 
 const handleGiveUp = () => {
   Modal.confirm({
-    title: '提示',
-    content: '确定要投降？好丢人的哦～',
-    onOk: () => {
-      if (socket.value && currentUser.value && currentRoom.value) {
-        socket.value.emit(events.game.giveUp, {
-          userId: currentUser.value.id,
-          roomId: currentRoom.value.id
-        })
-      }
-    }
+    title: '确定投降吗？',
+    onOk: () => emit('action', { type: 'resign' })
   })
 }
 
-const handleChat = (content: string) => {
-  if (socket.value && currentUser.value && currentRoom.value) {
-    socket.value.emit(events.room.chat, {
-      userId: currentUser.value.id,
-      roomId: currentRoom.value.id,
-      content
-    })
-  }
-}
+const handleChat = (content: string) => emit('chat', content)
 
 provide('context', context)
 provide('manual', manual)
