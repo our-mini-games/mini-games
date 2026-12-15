@@ -23,7 +23,9 @@ export default (
 ): UseEventReturnType => {
   const startPosition = {
     left: 0,
-    top: 0
+    top: 0,
+    transformX: 0,
+    transformY: 0
   }
 
   const flushValidTargets = (): void => {
@@ -63,7 +65,9 @@ export default (
       startPosition.left = windowSize.value.isRotate ? clientY : clientX
       startPosition.top = windowSize.value.isRotate ? (windowSize.value.width - clientX) : clientY
 
-      // targetSolitaire = solitaires[subIndex]
+      // 预先计算transform值，避免在移动时重复计算
+      startPosition.transformX = 0
+      startPosition.transformY = 0
 
       movingGroup.value = {
         index: sourceIdx,
@@ -86,8 +90,14 @@ export default (
     const x = windowSize.value.isRotate ? clientY : clientX
     const y = windowSize.value.isRotate ? (windowSize.value.width - clientX) : clientY
 
+    const translateX = (x - startPosition.left) / windowSize.value.scale
+    const translateY = (y - startPosition.top) / windowSize.value.scale
+
+    // 使用 SVG transform 属性，比 CSS transform 在 SVG 元素上更可靠
+    const transformValue = `translate(${translateX}, ${translateY})`
+
     movingSolitaireRef.value.forEach(target => {
-      target.style.transform = `translate(${(x - startPosition.left) / windowSize.value.scale}px, ${(y - startPosition.top) / windowSize.value.scale}px)`
+      target.setAttribute('transform', transformValue)
     })
   }
 
@@ -95,8 +105,20 @@ export default (
     if (!svgRef.value || !movingGroup.value.solitaires.length) {
       return
     }
+
     // 获取鼠标最后所在位置是否在牌组区域（每组牌最后一张的位置）
     const dropTargets = document.querySelectorAll<SVGAElement>(`.${dropTargetClassName}`)
+
+    // 防止 Vue 尚未更新 DOM 时 ref 为空
+    if (!movingSolitaireRef.value[0]) {
+      movingGroup.value.source.push(...movingGroup.value.solitaires)
+      movingGroup.value.source = []
+      movingGroup.value.solitaires = []
+      isDragging.value = false
+      validTargets.value = []
+      return
+    }
+
     const movingRect = movingSolitaireRef.value[0].getBoundingClientRect()
 
     let isDrop = false
@@ -106,7 +128,7 @@ export default (
     for (const targetIndex of validTargets.value) {
       const intersectionRate = getIntersectionRate(movingRect, dropTargets[targetIndex].getBoundingClientRect())
 
-      if (intersectionRate > 0.4) {
+      if (intersectionRate > 0.2) {
         dropIt(targetIndex, sourceIdx, movingGroup.value.solitaires)
         isDrop = true
 
@@ -135,18 +157,42 @@ export default (
     }
   }
   const initHammer = (): void => {
-    const mc = new Hammer(svgRef.value!)
+    const mc = new Hammer(svgRef.value!, {
+      // 优化触摸事件配置
+      touchAction: 'none',
+      recognizers: [
+        [Hammer.Pan, { direction: Hammer.DIRECTION_ALL, threshold: 5 }]
+      ]
+    })
+
+    // 使用requestAnimationFrame优化拖拽移动
+    let rafId: number | null = null
+    let lastClientX = 0
+    let lastClientY = 0
+
     mc.on('panstart', (e: HammerInput) => {
       if (e.target.matches('.active-solitaire')) {
         const index = Number(e.target.dataset.index!)
         const subIndex = Number(e.target.dataset.subIndex!)
-        handleDragStart(e.deltaX, e.deltaY, activeGroup.value[index], subIndex)
+        handleDragStart(e.center.x, e.center.y, activeGroup.value[index], subIndex)
       }
     })
     mc.on('panmove', (e: HammerInput) => {
-      handleDragMove(e.deltaX, e.deltaY)
+      lastClientX = e.center.x
+      lastClientY = e.center.y
+
+      if (rafId === null) {
+        rafId = requestAnimationFrame(() => {
+          handleDragMove(lastClientX, lastClientY)
+          rafId = null
+        })
+      }
     })
     mc.on('panend', () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+      }
       handleDragEnd()
     })
   }

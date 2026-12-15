@@ -1,0 +1,25 @@
+{
+  "name": "tetris-3d",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5187",
+    "test": "vitest run",
+    "build": "vue-tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5188"
+  },
+  "dependencies": {
+    "three": "^0.174.0",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "@vitejs/plugin-vue": "catalog:",
+    "typescript": "catalog:",
+    "unplugin-auto-import": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

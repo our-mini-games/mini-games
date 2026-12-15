@@ -32,6 +32,7 @@ declare module 'vue' {
     Header: typeof import('./src/components/header/index.vue')['default']
     Home: typeof import('./src/components/Home.vue')['default']
     MineSweeper: typeof import('./src/components/MineSweeper.vue')['default']
+    MobileHint: typeof import('./src/components/MobileHint.vue')['default']
     MoreMenu: typeof import('./src/components/header/MoreMenu.vue')['default']
     PlayCircleFilled: typeof import('@ant-design/icons-vue')['PlayCircleFilled']
     SettingOutlined: typeof import('@ant-design/icons-vue')['SettingOutlined']

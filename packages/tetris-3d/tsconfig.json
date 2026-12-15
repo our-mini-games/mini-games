@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["src", "vite.config.ts", "auto-imports.d.ts"],
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] }
+  }
+}
