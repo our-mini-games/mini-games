@@ -151,6 +151,7 @@ onMounted(() => {
     gameInterface.value = createGameInterface(resources.value)
     gameInterface.value.mount(gameMainRef.value as Element)
 
+    gameInterface.value.setRotate(currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
     handleContextChange(context.value!, gameInterface.value)
 
     gameInterface.value.mainCanvas.addEventListener('click', (e) => {
@@ -230,19 +231,22 @@ watch(context, value => {
   if (value) handleContextChange(value, gameInterface.value!)
 })
 
-watch(resources, () => {
-  if (gameInterface.value) {
-    gameInterface.value.clearAll()
-    gameInterface.value.setResource(resources)
-    if (context.value) {
-      handleContextChange(context.value, gameInterface.value as ReturnType<typeof createGameInterface>)
-    }
-  }
-}, { immediate: true })
+watch(currentUserCamp, camp => {
+  const board = gameInterface.value!
+  board.setRotate(camp === Camp.BLACK ? Math.PI : 0)
+  // setRotate redraws the board with the resources captured at creation.
+  board.setResource(resources.value)
+})
+
+watch(resources, value => {
+  const board = gameInterface.value!
+  board.setResource(value)
+  board.clearMain()
+  board.drawChessPieces(context.value!.chessPieces)
+})
 
 const handleContextChange = (context: GameContext, gameInterface: ReturnType<typeof createGameInterface>) => {
   gameInterface.clearAll()
-  gameInterface.setRotate(currentUserCamp.value === Camp.BLACK ? Math.PI : 0)
   gameInterface.drawChessPieces(context.chessPieces)
 
   if (context.activePiece) {

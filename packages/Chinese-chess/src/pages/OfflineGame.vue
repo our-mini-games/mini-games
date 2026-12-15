@@ -115,6 +115,13 @@ onMounted(() => {
   }
 })
 
+watch(resources, value => {
+  const board = gameInterface.value!
+  board.setResource(value)
+  board.clearMain()
+  board.drawChessPieces(server.context.chessPieces)
+})
+
 const handleContextChange = (value: GameContext) => {
   context.value = value
 
