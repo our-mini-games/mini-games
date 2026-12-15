@@ -54,17 +54,25 @@ async function copy () {
 
 <style scoped lang="scss">
 .lobby {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
   box-sizing: border-box;
 
   section {
     display: grid;
-    width: min(420px, calc(100vw - 40px));
+    width: min(440px, calc(100vw - 24px));
     gap: 16px;
     justify-items: start;
+    padding: clamp(14px, 5vw, 30px);
+    background: #fdfaf2f2;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 12px 36px #26313316;
+    grid-template-columns: minmax(0, 1fr);
+    h1 { font: 32px var(--brush); }
+    :deep(.ant-btn-link) { color: var(--ink); padding: 0; }
   }
 
   h1, p, :deep(.ant-divider) {

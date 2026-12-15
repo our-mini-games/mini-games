@@ -1,10 +1,7 @@
-/**
- * 中国象棋 AI - 增强版
- * 特性：迭代加深、MVV-LVA 排序、棋子位置价值表、威胁检测
- */
+import { Camp, defaultAllowPoints, getAllowPoints, isKingWillDie, mockMove, switchCamp, type ChessPiece, type GameContext } from 'chinese-chess-service'
 
-import { Camp, getAllowPoints } from 'chinese-chess-service'
-import type { ChessPieceValue } from '../definitions/index.js'
+type ChessPieceValue = ChessPiece['value']
+type Point = ChessPiece['coord']
 
 // 棋子基础价值
 const PIECE_VALUES: Record<ChessPieceValue, number> = {
@@ -24,7 +21,7 @@ const PIECE_VALUES: Record<ChessPieceValue, number> = {
   27: 30 // 卒
 }
 
-// 棋子位置价值表 (红方视角, 索引 [x-1][y-1])
+// 棋子位置价值表 (红方视角, 索引 [y-1][x-1])
 // 黑方使用镜像翻转
 const POSITION_TABLES: Record<number, number[][]> = {
   // 帅/将 - 靠近九宫中心
@@ -99,11 +96,11 @@ const POSITION_TABLES: Record<number, number[][]> = {
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     [0, 0, 0, 10, 0, 10, 0, 0, 0, 0],
     [0, 0, 0, 0, 20, 0, 0, 0, 0, 0],
-    [0, 0, 0, 10, 0, 10, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    [0, 0, 0, 10, 0, 10, 0, 0, 0, 0]
   ],
   // 兵/卒 - 过河后价值大增
   17: [
@@ -121,363 +118,254 @@ const POSITION_TABLES: Record<number, number[][]> = {
 }
 
 export interface Move {
-  from: { x: number, y: number }
-  to: { x: number, y: number }
-  piece: any
-  captured?: any
+  from: Point
+  to: Point
+  piece: ChessPiece
+  captured?: ChessPiece
 }
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard'
-
-// 各难度的时间限制（毫秒）
-const TIME_LIMIT_MAP: Record<AIDifficulty, number> = {
-  easy: 500,
-  medium: 2000,
-  hard: 4000
+export type Position = Pick<GameContext, 'chessPieces' | 'currentCamp'>
+export interface SearchRequest extends Position {
+  difficulty: AIDifficulty
 }
 
-// 各难度的最大搜索深度
-const MAX_DEPTH_MAP: Record<AIDifficulty, number> = {
-  easy: 1,
-  medium: 4,
-  hard: 6
+const LIMITS = {
+  easy: { depth: 1, extra: 0, time: 500 },
+  medium: { depth: 4, extra: 4, time: 2000 },
+  hard: { depth: 6, extra: 8, time: 4000 }
+}
+const MATE = 100000
+
+function positionValue (piece: ChessPiece, point: Point): number {
+  const row = piece.camp === Camp.RED ? point.y - 1 : 10 - point.y
+  return POSITION_TABLES[10 + piece.value % 10][row][point.x - 1]
+}
+
+interface Entry {
+  depth: number
+  score: number
+  bound: 'exact' | 'lower' | 'upper'
+  best: string
+}
+
+function moveKey ({ from, to }: Move): string {
+  return String.fromCharCode(from.y * 10 + from.x, to.y * 10 + to.x)
+}
+
+function indexBoard (pieces: ChessPiece[]): ChessPiece[] {
+  const board: ChessPiece[] = []
+  for (const piece of pieces) board[piece.coord.y * 10 + piece.coord.x] = piece
+  return board
+}
+
+// 计算控制格时保留己方子所在的格，以便区分有根子和无根子。
+// 真正落子前仍由规则引擎判定将帅安全。
+function controlledPoints (piece: ChessPiece, board: ChessPiece[]): Point[] {
+  const { x, y } = piece.coord
+  const kind = piece.value % 10
+  if (kind === 2 || kind === 4) {
+    const points: Point[] = []
+    for (const step of [-10, 10, -1, 1]) {
+      let screen = false
+      for (let square = y * 10 + x + step; square >= 11 && square <= 109 && square % 10 !== 0; square += step) {
+        const occupied = board[square]
+        if (!screen && kind === 4 && occupied) {
+          screen = true
+          continue
+        }
+        if (!screen || occupied) points.push({ x: square % 10, y: Math.floor(square / 10) })
+        if (occupied) break
+      }
+    }
+    return points
+  }
+
+  return defaultAllowPoints[piece.value](piece.coord).filter(point => {
+    if (point.x < 1 || point.x > 9 || point.y < 1 || point.y > 10) return false
+    if (kind !== 3 && kind !== 5) return true
+    // 马腿和象眼都在两个坐标差分别向零取半的位置。
+    const legX = x + Math.trunc((point.x - x) / 2)
+    const legY = y + Math.trunc((point.y - y) / 2)
+    return !board[legY * 10 + legX]
+  })
 }
 
 export class ChessAI {
-  private readonly difficulty: AIDifficulty
-  private readonly aiCamp: Camp
-  private startTime = 0
-  private timeout = false
-  private nodeCount = 0
+  private readonly table = new Map<string, Entry>()
+  private deadline = 0
+  private timedOut = false
+  private readonly limits: typeof LIMITS[AIDifficulty]
+  completedDepth = 0
+  nodeCount = 0
 
-  constructor (difficulty: AIDifficulty = 'medium', aiCamp: Camp = Camp.BLACK) {
-    this.difficulty = difficulty
-    this.aiCamp = aiCamp
+  constructor (difficulty: AIDifficulty = 'medium', private readonly aiCamp = Camp.BLACK) {
+    this.limits = LIMITS[difficulty]
   }
 
-  /**
-   * 获取 AI 的最佳走法
-   */
-  getBestMove (gameContext: any): Move | null {
-    const { chessPieces, currentCamp } = gameContext
-
-    if (currentCamp !== this.aiCamp) {
-      return null
-    }
-
-    const moves = this.getAllMoves(chessPieces, this.aiCamp, gameContext)
-
-    if (moves.length === 0) {
-      return null
-    }
-
-    if (moves.length === 1) {
-      return moves[0]
-    }
-
-    // 简单难度：带小幅随机性的贪心
-    if (this.difficulty === 'easy') {
-      return this.getEasyMove(moves, chessPieces)
-    }
-
-    const timeLimit = TIME_LIMIT_MAP[this.difficulty]
-    const maxDepth = MAX_DEPTH_MAP[this.difficulty]
-
-    this.startTime = Date.now()
-    this.timeout = false
+  getBestMove ({ chessPieces, currentCamp }: Position): Move | null {
+    if (currentCamp !== this.aiCamp) return null
+    this.table.clear()
+    this.completedDepth = 0
     this.nodeCount = 0
+    this.timedOut = false
+    this.deadline = performance.now() + this.limits.time
 
-    let bestMove: Move | null = null
-    let bestScore = -Infinity
-
-    // 迭代加深搜索
-    for (let depth = 1; depth <= maxDepth; depth++) {
-      const result = this.searchRoot(moves, chessPieces, depth, gameContext, timeLimit)
-
-      if (result.move) {
-        bestMove = result.move
-        bestScore = result.score
-      }
-
-      if (this.timeout || Math.abs(bestScore) > 90000) {
-        break
-      }
-    }
-
-    if (!bestMove) {
-      bestMove = moves[0]
-    }
-
-    const elapsed = Date.now() - this.startTime
-    console.log(`AI [${this.difficulty}] ${this.nodeCount} nodes, ${elapsed}ms, score=${bestScore}`)
-
-    return bestMove
-  }
-
-  /**
-   * 简单难度走法：贪心 + 随机
-   */
-  private getEasyMove (moves: Move[], chessPieces: any[]): Move {
-    // 评估每一步
-    const scored = moves.map(move => {
-      const captured = this.simulateMove(move, chessPieces)
-      const score = this.evaluateBoard(chessPieces)
-      this.undoMove(move, captured, chessPieces)
-      return { move, score }
-    })
-
-    scored.sort((a, b) => b.score - a.score)
-
-    // 从前3个最佳走法中随机选一个
-    const topN = Math.min(3, scored.length)
-    return scored[Math.floor(Math.random() * topN)].move
-  }
-
-  /**
-   * 根节点搜索
-   */
-  private searchRoot (
-    moves: Move[],
-    chessPieces: any[],
-    maxDepth: number,
-    gameContext: any,
-    timeLimit: number
-  ): { move: Move | null, score: number } {
-    let bestMove: Move | null = null
-    let bestScore = -Infinity
-
-    this.sortMoves(moves, chessPieces)
-
-    for (const move of moves) {
-      if (Date.now() - this.startTime > timeLimit) {
-        this.timeout = true
-        break
-      }
-
-      const captured = this.simulateMove(move, chessPieces)
-      const score = this.minimax(
-        chessPieces,
-        maxDepth - 1,
-        -Infinity,
-        Infinity,
-        false,
-        gameContext,
-        timeLimit
-      )
-      this.undoMove(move, captured, chessPieces)
-
-      if (score > bestScore) {
-        bestScore = score
-        bestMove = move
-      }
-    }
-
-    return { move: bestMove, score: bestScore }
-  }
-
-  /**
-   * Minimax 算法带 Alpha-Beta 剪枝
-   */
-  private minimax (
-    chessPieces: any[],
-    depth: number,
-    alpha: number,
-    beta: number,
-    isMaximizing: boolean,
-    gameContext: any,
-    timeLimit: number
-  ): number {
-    this.nodeCount++
-
-    // 检查超时
-    if (this.timeout || Date.now() - this.startTime > timeLimit) {
-      this.timeout = true
-      return this.evaluateBoard(chessPieces)
-    }
-
-    // 终止条件
-    if (depth === 0) {
-      return this.evaluateBoard(chessPieces)
-    }
-
-    const camp = isMaximizing ? this.aiCamp : (this.aiCamp === Camp.RED ? Camp.BLACK : Camp.RED)
-    const moves = this.getAllMoves(chessPieces, camp, gameContext)
-
-    if (moves.length === 0) {
-      return isMaximizing ? -100000 : 100000
-    }
-
-    this.sortMoves(moves, chessPieces)
-
-    if (isMaximizing) {
-      let maxScore = -Infinity
-      for (const move of moves) {
-        if (this.timeout) break
-        const captured = this.simulateMove(move, chessPieces)
-        const score = this.minimax(chessPieces, depth - 1, alpha, beta, false, gameContext, timeLimit)
-        this.undoMove(move, captured, chessPieces)
-
-        maxScore = Math.max(maxScore, score)
-        alpha = Math.max(alpha, score)
-        if (beta <= alpha) {
-          break
-        }
-      }
-      return maxScore
-    } else {
-      let minScore = Infinity
-      for (const move of moves) {
-        if (this.timeout) break
-        const captured = this.simulateMove(move, chessPieces)
-        const score = this.minimax(chessPieces, depth - 1, alpha, beta, true, gameContext, timeLimit)
-        this.undoMove(move, captured, chessPieces)
-
-        minScore = Math.min(minScore, score)
-        beta = Math.min(beta, score)
-        if (beta <= alpha) {
-          break
-        }
-      }
-      return minScore
-    }
-  }
-
-  /**
-   * MVV-LVA 走法排序：吃子优先，高价值目标优先
-   */
-  private sortMoves (moves: Move[], _chessPieces: any[]): void {
-    moves.sort((a, b) => {
-      const aCapture = a.captured ? PIECE_VALUES[a.captured.value as ChessPieceValue] || 0 : 0
-      const bCapture = b.captured ? PIECE_VALUES[b.captured.value as ChessPieceValue] || 0 : 0
-      // 吃子 > 不吃子；吃高价值 > 吃低价值
-      if (aCapture !== bCapture) return bCapture - aCapture
-      // 都不吃子时，走子到中心位置优先
-      const aCenter = Math.abs(5 - a.to.x) + Math.abs(5.5 - a.to.y)
-      const bCenter = Math.abs(5 - b.to.x) + Math.abs(5.5 - b.to.y)
-      return aCenter - bCenter
-    })
-  }
-
-  /**
-   * 评估棋盘分数（AI 视角为正）
-   */
-  private evaluateBoard (chessPieces: any[]): number {
-    let score = 0
-
-    for (const piece of chessPieces) {
-      const pieceValue = PIECE_VALUES[piece.value as ChessPieceValue] || 0
-      const positionBonus = this.getPositionValue(piece)
-      const totalValue = pieceValue + positionBonus
-
-      if (piece.camp === this.aiCamp) {
-        score += totalValue
-      } else {
-        score -= totalValue
-      }
-    }
-
-    // 走子方加成（先手优势）
-    score += 5
-
-    return score
-  }
-
-  /**
-   * 获取棋子位置价值
-   */
-  private getPositionValue (piece: any): number {
-    const { x, y } = piece.coord
-    // 兵/卒的价值随位置变化很大，使用位置表
-    if (piece.value % 10 === 7) {
-      const table = POSITION_TABLES[17]
-      if (piece.camp === Camp.RED) {
-        return table[x - 1]?.[y - 1] || 0
-      } else {
-        // 黑方翻转
-        return table[9 - x]?.[10 - y] || 0
-      }
-    }
-
-    // 其他棋子使用位置表
-    const tableBase = piece.value % 100
-    const table = POSITION_TABLES[tableBase] || POSITION_TABLES[piece.value]
-    if (!table) return 0
-
-    if (piece.camp === Camp.RED) {
-      return table[x - 1]?.[y - 1] || 0
-    } else {
-      return table[9 - x]?.[10 - y] || 0
-    }
-  }
-
-  /**
-   * 获取指定阵营的所有合法走法
-   */
-  private getAllMoves (chessPieces: any[], camp: Camp, _gameContext: any): Move[] {
     const moves: Move[] = []
-    // chinese-chess-service 中被吃的棋子会从数组中移除，不需要检查 isActive
-    const pieces = chessPieces.filter(p => p.camp === camp)
+    for (const piece of chessPieces) {
+      if (piece.camp !== currentCamp) continue
+      for (const to of getAllowPoints(piece, chessPieces)) {
+        const captured = chessPieces.find(p => p.coord.x === to.x && p.coord.y === to.y)
+        moves.push({ piece, from: piece.coord, to, captured })
+      }
+    }
+    if (moves.length < 2) return moves[0] ?? null
+    if (this.limits.depth === 1) {
+      const ranked = moves.map(move => ({
+        move,
+        score: this.scoreMove(chessPieces, move, 1, -Infinity, Infinity, 0)
+      })).sort((a, b) => b.score - a.score)
+      this.completedDepth = 1
+      const choices = ranked.slice(0, 3).filter(item => item.score >= ranked[0].score - 50)
+      return choices[Math.floor(Math.random() * choices.length)].move
+    }
+    this.order(moves)
+    let best = moves[0]
+    for (let depth = 1; depth <= this.limits.depth; depth++) {
+      let candidate = best
+      let alpha = -Infinity
+      for (const move of moves) {
+        const score = this.scoreMove(chessPieces, move, depth, alpha, Infinity, 0)
+        if (this.timedOut) return best
+        if (score > alpha) {
+          alpha = score
+          candidate = move
+        }
+      }
+      this.completedDepth = depth
+      best = candidate
+      if (Math.abs(alpha) > MATE - 100) break
+      this.order(moves, moveKey(best))
+    }
+    return best
+  }
+
+  private order (moves: Move[], preferred?: string): void {
+    const priority = (move: Move): number => {
+      if (preferred && moveKey(move) === preferred) return Infinity
+      if (move.captured) return 10000 + 16 * PIECE_VALUES[move.captured.value] - PIECE_VALUES[move.piece.value]
+      return positionValue(move.piece, move.to) - positionValue(move.piece, move.from)
+    }
+    moves.sort((a, b) => priority(b) - priority(a))
+  }
+
+  private scoreMove (pieces: ChessPiece[], move: Move, depth: number, alpha: number, beta: number, ply: number): number {
+    // 仅替换移动子的坐标和被吃子，不修改输入局面或规则引擎共享的初始坐标。
+    const next = move.captured ? pieces.filter(p => p !== move.captured) : pieces.slice()
+    next[next.indexOf(move.piece)] = { ...move.piece, coord: move.to }
+    return -this.search(next, switchCamp(move.piece.camp), depth - 1, -beta, -alpha, ply + 1)
+  }
+
+  private search (pieces: ChessPiece[], camp: Camp, depth: number, alpha: number, beta: number, ply: number): number {
+    this.nodeCount++
+    if (performance.now() >= this.deadline) {
+      this.timedOut = true
+      return 0
+    }
+
+    const board = indexBoard(pieces)
+    // 静态搜索只延伸吃子；被将时必须考虑所有应将手段。
+    const quietSearch = depth <= 0 && !isKingWillDie(
+      pieces.find(p => p.camp === camp && p.value % 10 === 1)!, pieces
+    )
+    const originalAlpha = alpha
+    let best = -Infinity
+    if (quietSearch || depth <= -this.limits.extra) {
+      best = this.evaluateBoard(pieces, camp, board, ply)
+      if (depth <= -this.limits.extra || best >= beta) return best
+      alpha = Math.max(alpha, best)
+    }
+
+    // 同一搜索内棋子顺序固定。包含行棋方和步数，避免复用不同距离的将杀分数。
+    let key = ''
+    let cached: Entry | undefined
+    if (depth > 0) {
+      key = camp + String.fromCharCode(ply)
+      for (const piece of pieces) key += String.fromCharCode(piece.value, piece.coord.y * 10 + piece.coord.x)
+      cached = this.table.get(key)
+      if (cached && cached.depth >= depth) {
+        if (cached.bound === 'exact' || (cached.bound === 'lower' && cached.score >= beta) ||
+          (cached.bound === 'upper' && cached.score <= alpha)) return cached.score
+      }
+    }
+
+    const moves: Move[] = []
+    for (const piece of pieces) {
+      if (piece.camp !== camp) continue
+      for (const to of controlledPoints(piece, board)) {
+        const captured = board[to.y * 10 + to.x]
+        if (captured?.camp === camp || (quietSearch && !captured)) continue
+        moves.push({ piece, from: piece.coord, to, captured })
+      }
+    }
+    this.order(moves, cached?.best)
+    let bestMove = ''
+    for (const move of moves) {
+      if (mockMove(move.piece, move.to, pieces) === 'not-allow') continue
+      const score = this.scoreMove(pieces, move, depth, alpha, beta, ply)
+      if (this.timedOut) return 0
+      if (score > best) {
+        best = score
+        bestMove = moveKey(move)
+      }
+      alpha = Math.max(alpha, best)
+      if (alpha >= beta) break
+    }
+
+    if (best === -Infinity) return -MATE + ply
+    if (depth > 0) {
+      const bound = best <= originalAlpha ? 'upper' : best >= beta ? 'lower' : 'exact'
+      this.table.set(key, { depth, score: best, best: bestMove, bound })
+    }
+    return best
+  }
+
+  evaluateBoard (pieces: ChessPiece[], camp: Camp, board = indexBoard(pieces), ply = 0): number {
+    const controls = { red: new Uint8Array(110), black: new Uint8Array(110) }
+    let score = 0
+    let hasMove = false
+    for (const piece of pieces) {
+      const points = controlledPoints(piece, board)
+      let mobility = 0
+      for (const point of points) {
+        const square = point.y * 10 + point.x
+        controls[piece.camp][square]++
+        if (board[square]?.camp === piece.camp) continue
+        mobility++
+        if (!hasMove && piece.camp === camp) {
+          hasMove = mockMove(piece, point, pieces) !== 'not-allow'
+        }
+      }
+      const kind = piece.value % 10
+      const activity = kind === 2 || kind === 3 ? mobility * 2 : 0
+      const value = PIECE_VALUES[piece.value] + positionValue(piece, piece.coord) + activity
+      score += piece.camp === camp ? value : -value
+    }
 
     for (const piece of pieces) {
-      // 使用 chinese-chess-service 的 getAllowPoints 获取合法落点
-      const allowPoints = getAllowPoints(piece, chessPieces)
-
-      for (const point of allowPoints) {
-        const targetPiece = chessPieces.find(
-          p => p.coord.x === point.x && p.coord.y === point.y
-        )
-
-        // 不能吃自己的棋子
-        if (targetPiece && targetPiece.camp === camp) {
-          continue
+      const square = piece.coord.y * 10 + piece.coord.x
+      const enemy = controls[switchCamp(piece.camp)]
+      const sign = piece.camp === camp ? 1 : -1
+      if (piece.value % 10 === 1) {
+        for (const offset of [-1, 1, -10, 10]) {
+          if (enemy[square + offset]) score -= sign * 12
         }
-
-        moves.push({
-          from: { x: piece.coord.x, y: piece.coord.y },
-          to: { x: point.x, y: point.y },
-          piece,
-          captured: targetPiece
-        })
+      } else if (enemy[square]) {
+        const defended = controls[piece.camp][square] > 0
+        score -= sign * Math.round(PIECE_VALUES[piece.value] / (defended ? 40 : 8))
       }
     }
-
-    return moves
-  }
-
-  /**
-   * 模拟走棋
-   * @returns 被吃的棋子及其在数组中的索引
-   */
-  private simulateMove (move: Move, chessPieces: any[]): { captured: any, index: number } {
-    const captured = move.captured
-    let capturedIndex = -1
-
-    // 移动棋子
-    move.piece.coord.x = move.to.x
-    move.piece.coord.y = move.to.y
-
-    // 从数组中移除被吃的棋子（与 chinese-chess-service 行为一致）
-    if (captured) {
-      capturedIndex = chessPieces.indexOf(captured)
-      if (capturedIndex !== -1) {
-        chessPieces.splice(capturedIndex, 1)
-      }
-    }
-
-    return { captured, index: capturedIndex }
-  }
-
-  /**
-   * 撤销走棋
-   */
-  private undoMove (move: Move, capturedInfo: { captured: any, index: number }, chessPieces: any[]): void {
-    // 恢复棋子位置
-    move.piece.coord.x = move.from.x
-    move.piece.coord.y = move.from.y
-
-    // 恢复被吃的棋子到数组中
-    if (capturedInfo.captured && capturedInfo.index !== -1) {
-      chessPieces.splice(capturedInfo.index, 0, capturedInfo.captured)
-    }
+    // 中国象棋中无子可动也判负，包括刚好到达搜索深度的局面。
+    return hasMove ? score : -MATE + ply
   }
 }

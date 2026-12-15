@@ -1,6 +1,8 @@
 <template>
   <div class="game-aside">
+    <h2>棋谱</h2>
     <game-aside-manual />
+    <h2>聊天</h2>
     <game-aside-chat
       @chat="emits('chat', $event)"
     />
@@ -14,23 +16,12 @@ import GameAsideChat from './GameAsideChat.vue'
 const emits = defineEmits<(e: 'chat', content: string) => void>()
 </script>
 
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .game-aside {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.2fr);
   height: 100%;
-  padding: 16px;
-  box-sizing: border-box;
-
-  :deep(.section) {
-
-    .list {
-      margin: 0;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      overflow-y: auto;
-    }
-  }
+  min-height: 0;
+  h2 { margin-bottom: 4px; }
 }
 </style>

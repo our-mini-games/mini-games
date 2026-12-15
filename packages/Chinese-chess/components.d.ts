@@ -23,7 +23,9 @@ declare module 'vue' {
     ChatContainer: typeof import('./src/components/ChatContainer.vue')['default']
     ChessManual: typeof import('./src/components/ChessManual.vue')['default']
     CloseOutlined: typeof import('@ant-design/icons-vue')['CloseOutlined']
+    DownOutlined: typeof import('@ant-design/icons-vue')['DownOutlined']
     Drawer: typeof import('./src/components/Drawer.vue')['default']
+    FlagOutlined: typeof import('@ant-design/icons-vue')['FlagOutlined']
     GameController: typeof import('./src/components/ChessMain/GameController.vue')['default']
     IconSeat: typeof import('./src/components/IconSeat.vue')['default']
     LeftOutlined: typeof import('@ant-design/icons-vue')['LeftOutlined']
@@ -31,6 +33,9 @@ declare module 'vue' {
     Modal: typeof import('./src/components/Message/Modal.vue')['default']
     ModeSelector: typeof import('./src/components/ModeSelector.vue')['default']
     ProfileOutlined: typeof import('@ant-design/icons-vue')['ProfileOutlined']
+    ReloadOutlined: typeof import('@ant-design/icons-vue')['ReloadOutlined']
+    RollbackOutlined: typeof import('@ant-design/icons-vue')['RollbackOutlined']
+    SettingOutlined: typeof import('@ant-design/icons-vue')['SettingOutlined']
     SoundOutlined: typeof import('@ant-design/icons-vue')['SoundOutlined']
   }
 }

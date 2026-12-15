@@ -1,120 +1,65 @@
 <template>
-  <div class="main-container">
-    <header class="header">
-      <a-button
-        class="btn-back"
-        size="small"
-        @click="emit('leave')"
-      >
-        <LeftOutlined />
-        退出
-      </a-button>
-      <h1 class="title">
-        {{ waiting ? '等待答复' : '好友对战' }}
-      </h1>
-
-      <div class="mini-operations">
-        <a-button
-          @click="chatDrawerVisible = !chatDrawerVisible"
-        >
-          <message-outlined />
-        </a-button>
-
-        <a-button
-          @click="manualDrawerVisible = !manualDrawerVisible"
-        >
-          <profile-outlined />
-        </a-button>
-
-        <drawer
-          v-model:open="chatDrawerVisible"
-          title="对话"
-          width="90%"
-        >
-          <game-aside-chat @chat="handleChat" />
-        </drawer>
-
-        <drawer
-          v-model:open="manualDrawerVisible"
-          title="棋谱"
-          width="90%"
-        >
-          <game-aside-manual />
-        </drawer>
-      </div>
+  <div class="match online-game">
+    <header class="match-header">
+      <button @click="emit('leave')"><LeftOutlined /> 退出</button>
+      <h1>{{ waiting ? '等待答复' : '好友对战' }}</h1>
+      <span>{{ manual.length }} 手</span>
     </header>
 
-    <div class="container">
-      <main class="main">
-        <camp-seat
-          :isSpectator="!isPlayer"
-          :user="enemyPlayer"
-        />
-        <div ref="gameMainRef" class="game-main"></div>
-        <camp-seat
-          :isSpectator="!isPlayer"
-          :user="selfPlayer"
-        />
-      </main>
-
-      <footer v-if="isPlayer && !waiting" class="footer">
-        <template v-if="[GameStatus.Init, GameStatus.Finished].includes(gameStatus)">
-          <a-button
-            :type="selfPlayer?.isReady ? 'primary' : 'default'"
-            class="btn"
-            @click="handleReadyBtnClick"
-          >
-            {{ selfPlayer?.isReady ? '取消准备' : '准备' }}
-          </a-button>
-
-          <a-radio-group
-            v-model:value="firstCamp"
-            name="firstCamp"
-            :options="[
-              { label: '红先', value: Camp.RED },
-              { label: '黑先', value: Camp.BLACK }
-            ]"
-          />
-
-          <a-button
-            class="btn"
-            @click="handleSwitchCamp"
-          >
-            交换阵营
-          </a-button>
-        </template>
-
-        <template v-else>
-          <a-button
-            class="btn"
-            type="dashed"
-            :disabled="!manual.length || context?.currentCamp === currentUserCamp"
-            @click="handleRequestUndo"
-          >
-            悔棋
-          </a-button>
-
-          <a-button
-            class="btn"
-            type="dashed"
-            danger
-            @click="handleGiveUp"
-          >
-            投降
-          </a-button>
-        </template>
-      </footer>
+    <div class="table">
+      <camp-seat
+        class="opponent"
+        :camp="enemyPlayer.camp"
+        :name="enemyPlayer.nickname"
+        :active="turn === enemyPlayer.camp"
+        :status="turn === enemyPlayer.camp ? '对方走棋' : !turn && enemyPlayer.isReady ? '已准备' : ''"
+      />
+      <div class="board-space"><div ref="gameMainRef" class="board game-main"></div></div>
+      <camp-seat
+        class="self"
+        :camp="selfPlayer.camp"
+        :name="selfPlayer.nickname"
+        detail="我"
+        :active="turn === selfPlayer.camp"
+        :status="turn === selfPlayer.camp ? '轮到你了' : !turn && selfPlayer.isReady ? '已准备' : ''"
+      />
     </div>
 
-    <aside class="aside">
-      <game-aside
-        @chat="handleChat"
-      />
-    </aside>
+    <aside class="match-side aside"><game-aside @chat="handleChat" /></aside>
+    <footer class="actions" v-if="isPlayer">
+      <button class="compact-only" @click="manualDrawerVisible = true"><ProfileOutlined />棋谱</button>
+      <button class="compact-only" @click="chatDrawerVisible = true"><MessageOutlined />聊天</button>
+      <template v-if="!turn">
+        <button @click="optionsOpen = true" :disabled="waiting"><SettingOutlined />设置</button>
+        <button class="ink-button" @click="handleReadyBtnClick" :disabled="waiting">
+          {{ selfPlayer.isReady ? '取消准备' : '准备' }}
+        </button>
+      </template>
+      <template v-else>
+        <button :disabled="waiting || !manual.length || turn === currentUserCamp" @click="handleRequestUndo">
+          <RollbackOutlined />悔棋
+        </button>
+        <button :disabled="waiting" @click="handleGiveUp"><FlagOutlined />投降</button>
+      </template>
+    </footer>
+
+    <drawer v-model:open="optionsOpen" title="对局设置">
+      <div class="preference">
+        <strong>先手偏好</strong>
+        <a-radio-group v-model:value="firstCamp" :disabled="selfPlayer.isReady">
+          <a-radio-button :value="Camp.RED">红先</a-radio-button>
+          <a-radio-button :value="Camp.BLACK">黑先</a-radio-button>
+        </a-radio-group>
+      </div>
+      <button class="ink-button" @click="handleSwitchCamp">交换阵营</button>
+    </drawer>
+    <drawer v-model:open="chatDrawerVisible" title="聊天"><game-aside-chat @chat="handleChat" /></drawer>
+    <drawer v-model:open="manualDrawerVisible" title="棋谱"><game-aside-manual /></drawer>
   </div>
 </template>
 
 <script setup lang="ts">
+import useBoardSize from '@/composables/useBoardSize.js'
 import type { Action } from '@/libs/OnlineMatch.js'
 import { createGameInterface, GameStatus, Camp, switchCamp, type GameContext, type UserLike } from 'chinese-chess-service/client'
 import { Modal, message } from 'ant-design-vue'
@@ -131,6 +76,7 @@ const emit = defineEmits<{
 const GameAsideChat = defineAsyncComponent(() => import('./GameAsideChat.vue'))
 const GameAsideManual = defineAsyncComponent(() => import('./GameAsideManual.vue'))
 
+const optionsOpen = ref(false)
 const chatDrawerVisible = ref(false)
 const manualDrawerVisible = ref(false)
 
@@ -142,7 +88,7 @@ const firstCamp = ref(Camp.RED) // 玩家推荐先手
 
 const gameMainRef = ref<HTMLElement | null>(null)
 
-const gameInterface = ref<ReturnType<typeof createGameInterface> | null>(null)
+const gameInterface = shallowRef<ReturnType<typeof createGameInterface> | null>(null)
 
 const manual = computed(() => context.value?.manual ?? [])
 
@@ -175,9 +121,9 @@ onMounted(() => {
   }
 })
 
-onBeforeUnmount(() => {
-  gameInterface.value!.clearAll()
-  gameInterface.value!.destroy(gameMainRef.value!)
+useBoardSize(gameMainRef, gameInterface, board => {
+  board.setResource(resources.value)
+  drawPosition(context.value!, board)
 })
 
 const currentUserCamp = computed(() => {
@@ -223,6 +169,9 @@ const enemyPlayer = computed<any>(() => {
 
 const gameStatus = computed(() => context.value?.status ?? GameStatus.Init)
 
+const turn = computed(() => gameStatus.value === GameStatus.Playing ? context.value!.currentCamp : null)
+watch([turn, () => props.waiting], () => { optionsOpen.value = false })
+
 const handleReadyBtnClick = () => {
   emit('action', { type: 'ready', firstCamp: firstCamp.value })
 }
@@ -246,6 +195,18 @@ watch(resources, value => {
 })
 
 const handleContextChange = (context: GameContext, gameInterface: ReturnType<typeof createGameInterface>) => {
+  drawPosition(context, gameInterface)
+  if (context.message.length > 0) {
+    const msg = context.message.shift()
+    if (msg.type === 'animation') {
+      runAnimation(msg.content)
+    } else if (msg.type === 'tips') {
+      runTips(msg.content)
+    }
+  }
+}
+
+const drawPosition = (context: GameContext, gameInterface: ReturnType<typeof createGameInterface>) => {
   gameInterface.clearAll()
   gameInterface.drawChessPieces(context.chessPieces)
 
@@ -265,15 +226,6 @@ const handleContextChange = (context: GameContext, gameInterface: ReturnType<typ
   if (context.movePath.length > 0) {
     gameInterface.drawCurrentStop(context.movePath.at(-1)!, switchCamp(context.currentCamp))
     gameInterface.drawLastStop(context.movePath[0], switchCamp(context.currentCamp))
-  }
-
-  if (context.message.length > 0) {
-    const msg = context.message.shift()
-    if (msg.type === 'animation') {
-      runAnimation(msg.content)
-    } else if (msg.type === 'tips') {
-      runTips(msg.content)
-    }
   }
 }
 
@@ -308,12 +260,15 @@ const runTips = (content: string) => {
 }
 
 const handleSwitchCamp = () => {
+  optionsOpen.value = false
   emit('action', { type: 'request', kind: 'swap' })
 }
 
 const handleRequestUndo = () => {
   Modal.confirm({
     title: '向对方申请悔棋吗？',
+    okText: '申请',
+    cancelText: '取消',
     onOk: () => emit('action', { type: 'request', kind: 'undo' })
   })
 }
@@ -321,6 +276,8 @@ const handleRequestUndo = () => {
 const handleGiveUp = () => {
   Modal.confirm({
     title: '确定投降吗？',
+    okText: '投降',
+    cancelText: '取消',
     onOk: () => emit('action', { type: 'resign' })
   })
 }
@@ -330,138 +287,17 @@ const handleChat = (content: string) => emit('chat', content)
 provide('context', context)
 provide('manual', manual)
 </script>
-
-<style lang="scss" scoped>
-.main-container {
+<style scoped lang="scss">
+.preference {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.actions button:not(.ant-btn) {
   flex-direction: column;
-  gap: 16px;
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 100vw;
-  height: 100vh;
-
-  @media screen and (max-width: 640px) {
-    height: calc(100vh - 98px); // 预留点空间，底部看不到啊兄弟
-  }
-
-  .header {
-    padding: 8px;
-
-    .btn-back {
-      position: absolute;
-      left: 8px;
-      top: 8px;
-    }
-
-    .title {
-      margin: 0;
-      text-align: center;
-      line-height: 24px;
-    }
-
-    .mini-operations {
-      display: none;
-
-      @media screen and (max-width: 640px) {
-        position: absolute;
-        right: 8px;
-        top: 8px;
-        display: flex;
-        gap: 8px;
-      }
-    }
-  }
-
-  .container {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    width: calc(100% - 320px);
-
-    @media screen and (max-width: 640px) {
-      width: 100%;
-    }
-
-    .main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      position: relative;
-
-      .game-main {
-        flex: 1;
-      }
-    }
-
-    .footer {
-      display: flex;
-      justify-content: space-between;
-      padding: 8px 16px;
-
-      .btn {
-        width: 120px;
-        height: 32px;
-        padding-left: 0;
-        border: 0;
-        color: #fff;
-        font-size: 20px;
-        box-shadow: unset;
-        background: url(@/assets/imgs/btn1.png) no-repeat center center / 120px 32px;
-
-        &:hover {
-          color: var(--red);
-        }
-      }
-
-      :deep(.ant-radio-group) {
-        .ant-radio-wrapper {
-          position: relative;
-          width: 32px;
-          height: 32px;
-          background: url(@/assets/imgs/btn2.png) no-repeat center center / 100% 100%;
-
-          .ant-radio {
-            opacity: 0;
-          }
-
-          > span:last-of-type {
-            display: block;
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            text-align: center;
-            line-height: 32px;
-            padding: 0;
-            font-size: 12px;
-            color: #fff;
-          }
-
-          &.ant-radio-wrapper-checked {
-            > span:last-of-type {
-              color: var(--red);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  .aside {
-    position: absolute;
-    right: 0;
-    top: 40px;
-    width: 320px;
-    height: calc(100% - 40px);
-
-    @media screen and (max-width: 640px) {
-      display: none;
-    }
-  }
+  gap: 2px;
+  font-size: 14px;
+  &.ink-button { flex: 1.35; }
 }
 </style>

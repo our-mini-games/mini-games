@@ -8,7 +8,8 @@ export type ChessPieceValue =
 
 export enum GameMode {
   OFFLINE,
-  ONLINE
+  ONLINE,
+  COMPUTER
 }
 
 export enum Camp {
