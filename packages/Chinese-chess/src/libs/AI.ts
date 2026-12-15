@@ -235,7 +235,7 @@ export class ChessAI {
       let candidate = best
       let alpha = -Infinity
       for (const move of moves) {
-        const score = this.scoreMove(chessPieces, move, depth, alpha, Infinity, 0)
+        const score = this.scoreMove(chessPieces, move, depth, alpha, Infinity, 0, alpha > -Infinity)
         if (this.timedOut) return best
         if (score > alpha) {
           alpha = score
@@ -259,11 +259,17 @@ export class ChessAI {
     moves.sort((a, b) => priority(b) - priority(a))
   }
 
-  private scoreMove (pieces: ChessPiece[], move: Move, depth: number, alpha: number, beta: number, ply: number): number {
+  private scoreMove (pieces: ChessPiece[], move: Move, depth: number, alpha: number, beta: number, ply: number, probe = false): number {
     // 仅替换移动子的坐标和被吃子，不修改输入局面或规则引擎共享的初始坐标。
     const next = move.captured ? pieces.filter(p => p !== move.captured) : pieces.slice()
     next[next.indexOf(move.piece)] = { ...move.piece, coord: move.to }
-    return -this.search(next, switchCamp(move.piece.camp), depth - 1, -beta, -alpha, ply + 1)
+    const opponent = switchCamp(move.piece.camp)
+    // 主变搜索：后续走法先试探能否超过当前最佳分，只有落在窗口内才需完整重搜。
+    if (probe && depth > 1 && alpha + 1 < beta) {
+      const score = -this.search(next, opponent, depth - 1, -alpha - 1, -alpha, ply + 1)
+      if (this.timedOut || score <= alpha || score >= beta) return score
+    }
+    return -this.search(next, opponent, depth - 1, -beta, -alpha, ply + 1)
   }
 
   private search (pieces: ChessPiece[], camp: Camp, depth: number, alpha: number, beta: number, ply: number): number {
@@ -312,7 +318,7 @@ export class ChessAI {
     let bestMove = ''
     for (const move of moves) {
       if (mockMove(move.piece, move.to, pieces) === 'not-allow') continue
-      const score = this.scoreMove(pieces, move, depth, alpha, beta, ply)
+      const score = this.scoreMove(pieces, move, depth, alpha, beta, ply, bestMove !== '')
       if (this.timedOut) return 0
       if (score > best) {
         best = score

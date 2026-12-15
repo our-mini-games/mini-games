@@ -25,6 +25,7 @@
     "ant-design-vue": "catalog:",
     "chinese-chess-service": "catalog:",
     "lodash.clonedeep": "catalog:",
+    "pikafish-js": "1.0.0",
     "vue": "catalog:"
   }
 }

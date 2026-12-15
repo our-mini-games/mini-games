@@ -46,8 +46,8 @@ catalogs:
       specifier: ^4.2.6
       version: 4.2.6
     chinese-chess-service:
-      specifier: ^0.0.36
-      version: 0.0.36
+      specifier: ^0.0.37
+      version: 0.0.37
     commitizen:
       specifier: ^4.3.1
       version: 4.3.1
@@ -227,10 +227,13 @@ importers:
         version: 4.2.6(vue@3.5.13(typescript@4.9.5))
       chinese-chess-service:
         specifier: 'catalog:'
-        version: 0.0.36
+        version: 0.0.37
       lodash.clonedeep:
         specifier: 'catalog:'
         version: 4.5.0
+      pikafish-js:
+        specifier: 1.0.0
+        version: 1.0.0
       vue:
         specifier: 'catalog:'
         version: 3.5.13(typescript@4.9.5)
@@ -1356,8 +1359,8 @@ packages:
   check-error@1.0.3:
     resolution: {integrity: sha512-iKEoDYaRmd1mxM90a2OEfWhjsjPpYPuQ+lMYsoxB126+t8fw7ySEO48nmDg5COTjxDI65/Y2OWpeEHk3ZOe8zg==}
 
-  chinese-chess-service@0.0.36:
-    resolution: {integrity: sha512-iKD29B0k9pQiQrl0OcC9U8BeMlBBgPABYWArpFLDx9rbA/nhURyjslejfOPmk9TRDP4GP1IY27/5AwItJCVG6Q==}
+  chinese-chess-service@0.0.37:
+    resolution: {integrity: sha512-daf3m9rEhRh8dhE/GOrVxSRh1l04CvjeVfeY+pUQMjprZ8poUw6V8ik6Zmr4qWKu73uDI9bndaCdeGSi+goUFA==}
 
   chokidar@3.6.0:
     resolution: {integrity: sha512-7VT13fmjotKpGipCW9JEQAusEPE+Ei8nl6/g4FBAmIm0GOOLMua9NDDo/DWp0ZAxCr3cPq5ZpBqmPAQgDda2Pw==}
@@ -2871,6 +2874,10 @@ packages:
     resolution: {integrity: sha512-eG2dWTVw5bzqGRztnHExczNxt5VGsE6OwTeCG3fdUf9KBsZzO3R5OIIIzWR+iZA0NtZ+RDVdaoE2dK1cn6jH4g==}
     engines: {node: '>=0.10'}
     hasBin: true
+
+  pikafish-js@1.0.0:
+    resolution: {integrity: sha512-h4pTm8xI/8FOA18qbWaA8Nbf1PLqN3lGcOCAuNRbn5LMsdeCb2jGoO9DxP8EiRgq1VsT+sItMvvdeg4rNUV7fg==}
+    engines: {node: '>=20'}
 
   pkg-types@1.3.1:
     resolution: {integrity: sha512-/Jm5M4RvtBFVkKWRu2BLUTNP8/M2a+UwuAX+ae4770q1qVGtfjG+WTCupoZixokjmHiry8uI+dlY8KXYV5HVVQ==}
@@ -4534,7 +4541,7 @@ snapshots:
     dependencies:
       get-func-name: 2.0.2
 
-  chinese-chess-service@0.0.36:
+  chinese-chess-service@0.0.37:
     dependencies:
       mitt: 3.0.1
 
@@ -6153,6 +6160,8 @@ snapshots:
   picomatch@4.0.2: {}
 
   pidtree@0.6.0: {}
+
+  pikafish-js@1.0.0: {}
 
   pkg-types@1.3.1:
     dependencies:

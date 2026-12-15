@@ -1,0 +1,29 @@
+# NOTICE
+
+pikafish-js  
+Copyright (c) 2026 pikafish-js contributors
+
+## 项目许可
+
+本项目代码以 **GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later）** 发布。完整条款见 `LICENSE`。
+
+## 上游与第三方
+
+- Pikafish 引擎：<https://github.com/official-pikafish/Pikafish>，GPL-3.0。本项目包含其源码的固定版本与最小 WebAssembly 入口补丁。
+- Pikafish NNUE 网络：由 `official-pikafish/Networks` 发布，适用其自身声明。核心 npm 包不包含网络文件；使用方通过 `netUrl` 或 `netData` 提供。
+- `coi-serviceworker`：MIT，用于 GitHub Pages 镜像启用 COOP/COEP。
+- 文档与原创 UI 素材：除非另有说明，采用 CC BY 4.0。
+- 其他第三方素材与代码的来源，记录在 `docs/reference/sources.md` 或对应目录的 `NOTICE` 中。
+
+## 网络交互
+
+本项目演示站以 AGPL-3.0-or-later 提供。通过网络使用演示站的用户，可从页面页脚获取对应源代码。
+
+中国象棋 · 大师难度
+游戏源码 https://github.com/our-mini-games/mini-games/tree/main/packages/Chinese-chess
+浏览器封装、WASM 补丁和构建脚本 https://github.com/Maicarons/pikafish-js/tree/v1.0.0
+引擎源码 https://github.com/official-pikafish/Pikafish/tree/545c4e3b251afbb94f493c6c5f32549f900e76fd
+w256.js 和 w256.wasm 来自 v1.0.0 的 w256-single-simd 构建，未修改。
+w256.nnue 来自 https://github.com/Maicarons/pikafish-js/releases/tag/networks
+权重使用条件 https://github.com/official-pikafish/Networks （未经许可不得商用）
+许可全文见同目录 AGPL-3.0.txt 和 GPL-3.0.txt。

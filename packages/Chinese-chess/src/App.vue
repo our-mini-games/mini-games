@@ -13,7 +13,7 @@
       </section>
     </main>
     <online-game v-else-if="currentMode === GameMode.ONLINE" v-model:mode="currentMode" />
-    <offline-game v-else v-model:mode="currentMode" :against-computer="currentMode === GameMode.COMPUTER" />
+    <offline-game v-else :master="master" v-model:mode="currentMode" :against-computer="currentMode === GameMode.COMPUTER" />
     <div v-if="loading" class="loading">
       <a-spin size="small" /> 正在加载棋盘
       <button @click="loading = false">跳过</button>
@@ -27,7 +27,15 @@ import OnlineGame from './pages/OnlineGame/index.vue'
 import { loadResources } from '@/libs/Resource.js'
 
 const OfflineGame = defineAsyncComponent(() => import('./pages/OfflineGame.vue'))
-const currentMode = ref<GameMode | null>(null)
+// GitHub Pages 首次启用大师需要一次导航才能取得跨源隔离响应头。
+const entry = new URL(location.href)
+const master = ref(entry.searchParams.has('pikafish'))
+if (master.value) {
+  entry.searchParams.delete('pikafish')
+  history.replaceState(history.state, '', entry)
+}
+const currentMode = ref<GameMode | null>(master.value ? GameMode.COMPUTER : null)
+watch(currentMode, () => { master.value = false })
 const nickname = ref(localStorage.getItem(NICKNAME_KEY) ?? '')
 const draft = ref('')
 const resources = ref<any>({})
