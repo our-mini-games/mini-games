@@ -19,7 +19,7 @@ Copyright (c) 2026 pikafish-js contributors
 
 本项目演示站以 AGPL-3.0-or-later 提供。通过网络使用演示站的用户，可从页面页脚获取对应源代码。
 
-中国象棋 · 大师难度
+中国象棋 · 人机对战（低、中、高、大师）
 游戏源码 https://github.com/our-mini-games/mini-games/tree/main/packages/Chinese-chess
 浏览器封装、WASM 补丁和构建脚本 https://github.com/Maicarons/pikafish-js/tree/v1.0.0
 引擎源码 https://github.com/official-pikafish/Pikafish/tree/545c4e3b251afbb94f493c6c5f32549f900e76fd
