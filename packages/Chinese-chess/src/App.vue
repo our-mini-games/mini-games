@@ -9,11 +9,11 @@
           <a-input v-model:value="draft" aria-label="昵称" placeholder="输入昵称" enterkeyhint="done" />
           <button class="ink-button" :disabled="!draft.trim()">进入棋局</button>
         </form>
-        <mode-selector v-else v-model:mode="currentMode" />
+        <mode-selector v-else @update:mode="selectMode" />
       </section>
     </main>
     <online-game v-else-if="currentMode === GameMode.ONLINE" v-model:mode="currentMode" />
-    <offline-game v-else :master="master" v-model:mode="currentMode" :against-computer="currentMode === GameMode.COMPUTER" />
+    <offline-game v-else :initial-level="initialLevel" v-model:mode="currentMode" :against-computer="currentMode === GameMode.COMPUTER" />
     <div v-if="loading" class="loading">
       <a-spin size="small" /> 正在加载棋盘
       <button @click="loading = false">跳过</button>
@@ -24,24 +24,46 @@
 <script setup lang="ts">
 import { GameMode, NICKNAME_KEY } from './definitions/index.js'
 import OnlineGame from './pages/OnlineGame/index.vue'
+import { message } from 'ant-design-vue'
+import { levels, preparePikafish, enterPikafish, type Difficulty } from '@/libs/PikafishEngine.js'
 import { loadResources } from '@/libs/Resource.js'
 
 const OfflineGame = defineAsyncComponent(() => import('./pages/OfflineGame.vue'))
-// GitHub Pages 首次启用大师需要一次导航才能取得跨源隔离响应头。
 const entry = new URL(location.href)
-const master = ref(entry.searchParams.has('pikafish'))
-if (master.value) {
+const requested = entry.searchParams.get('pikafish')
+const initialLevel = ref<Difficulty>('medium')
+const currentMode = ref<GameMode | null>(null)
+if (requested !== null) {
   entry.searchParams.delete('pikafish')
   history.replaceState(history.state, '', entry)
+  if (window.crossOriginIsolated) {
+    initialLevel.value = Object.hasOwn(levels, requested) ? requested as Difficulty : 'master'
+    currentMode.value = GameMode.COMPUTER
+  } else {
+    message.error('浏览器未启用跨源隔离，无法使用皮卡鱼')
+  }
 }
-const currentMode = ref<GameMode | null>(master.value ? GameMode.COMPUTER : null)
-watch(currentMode, () => { master.value = false })
+
+async function selectMode (mode: GameMode) {
+  if (mode === GameMode.COMPUTER) {
+    try {
+      if (!await enterPikafish('medium')) return
+    } catch {
+      message.error('无法启用皮卡鱼，请检查浏览器是否支持 Service Worker')
+      return
+    }
+  }
+  initialLevel.value = 'medium'
+  currentMode.value = mode
+}
+
 const nickname = ref(localStorage.getItem(NICKNAME_KEY) ?? '')
 const draft = ref('')
 const resources = ref<any>({})
 const loading = ref(true)
 
 onMounted(async () => {
+  preparePikafish().catch(error => console.warn('皮卡鱼预加载失败', error))
   try {
     resources.value = await loadResources()
   } catch (err) {

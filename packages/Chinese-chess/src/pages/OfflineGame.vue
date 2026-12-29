@@ -33,7 +33,7 @@
     </aside>
     <footer class="actions">
       <button class="compact-only" @click="manualDrawerVisible = true"><ProfileOutlined />棋谱</button>
-      <button v-if="engineFailed" @click="continueHard">用困难继续</button>
+      <button v-if="engineFailed" @click="triggerAIMove">重试</button>
       <button @click="handleRestart"><ReloadOutlined />重新开始</button>
       <button @click="openSettings"><SettingOutlined />对局设置</button>
     </footer>
@@ -51,8 +51,8 @@
             {{ label }}
           </button>
         </div>
-        <p v-if="nextLevel === 'master'">
-          皮卡鱼首次加载约 13 MB。<a :href="notice" target="_blank" rel="noopener">源码与许可</a>
+        <p>
+          皮卡鱼 · <a :href="notice" target="_blank" rel="noopener">源码与许可</a>
         </p>
       </template>
       <button class="ink-button" :disabled="preparing" @click="applySettings">
@@ -67,22 +67,18 @@ import { GameMode } from '@/definitions/index.js'
 import { message } from 'ant-design-vue'
 import { Camp, createServer, createGameInterface, GameContext, GameStatus, switchCamp } from 'chinese-chess-service'
 import { decodeMove, encodeMove } from '@/libs/XiangqiNotation.js'
-import type { loadPikafish } from '@/libs/PikafishEngine.js'
-import type { Move, SearchRequest } from '@/libs/AI.js'
-import ChessWorker from '@/libs/ai.worker.ts?worker'
-
+import { enterPikafish, levels, loadPikafish, type Difficulty } from '@/libs/PikafishEngine.js'
 import useBoardSize from '@/composables/useBoardSize.js'
 import GameAsideManual from './OnlineGame/GameAsideManual.vue'
 import Drawer from '@/components/Drawer.vue'
 
-const props = defineProps<{ againstComputer: boolean, master: boolean }>()
+const props = defineProps<{ againstComputer: boolean, initialLevel: Difficulty }>()
 const emits = defineEmits<(e: 'update:mode', mode: GameMode | null) => void>()
 
 const resources = inject('resources', ref<any>({}))
 const offlineMainRef = ref<HTMLElement | null>(null)
 const manualDrawerVisible = ref(false)
 const settingsOpen = ref(false)
-const levels = { easy: '简单', medium: '中等', hard: '困难', master: '大师' }
 const notice = import.meta.env.BASE_URL + 'engine/NOTICE.txt'
 const preparing = ref(false)
 const thinkingStatus = ref('思考中…')
@@ -93,9 +89,8 @@ let engine: Awaited<ReturnType<typeof loadPikafish>> | undefined
 
 // AI 相关状态
 const gameMode = ref<'pvp' | 'pve'>(props.againstComputer ? 'pve' : 'pvp')
-const difficulty = ref<keyof typeof levels>(props.master ? 'master' : 'medium')
+const difficulty = ref(props.initialLevel)
 const aiThinking = ref(false)
-let worker: Worker | undefined
 
 const server = createServer()
 const context = shallowRef<GameContext | null>(null)
@@ -121,18 +116,12 @@ function openSettings () {
 }
 
 async function applySettings () {
-  if (settingsChanged.value && nextMode.value === 'pve' && nextLevel.value === 'master' && !window.crossOriginIsolated) {
+  if (settingsChanged.value && nextMode.value === 'pve' && !window.crossOriginIsolated) {
     preparing.value = true
     try {
-      await navigator.serviceWorker.register(import.meta.env.BASE_URL + 'coi-serviceworker.js')
-      await navigator.serviceWorker.ready
-      if (!settingsOpen.value || nextMode.value !== 'pve' || nextLevel.value !== 'master') return
-      const url = new URL(location.href)
-      url.searchParams.set('pikafish', '1')
-      location.replace(url)
+      await enterPikafish(nextLevel.value)
     } catch {
-      message.error('浏览器无法启用大师模式，请选择其他难度')
-      nextLevel.value = 'hard'
+      message.error('无法启用皮卡鱼，请检查浏览器是否支持 Service Worker')
     } finally {
       preparing.value = false
     }
@@ -189,7 +178,7 @@ onMounted(() => {
     server.on('context:change', ({ context }) => { handleContextChange(context) })
 
     server.on('piece:move', () => {
-      if (gameMode.value === 'pve' && difficulty.value === 'master') {
+      if (gameMode.value === 'pve') {
         const [from, to] = server.context.movePath
         moves.push(encodeMove(from, to))
       }
@@ -269,23 +258,19 @@ function stopAI () {
   session = undefined
   engine?.dispose()
   engine = undefined
-  worker?.terminate()
-  worker = undefined
   aiThinking.value = false
 }
 
-function applyMove ({ from, to }: Pick<Move, 'from' | 'to'>) {
-  server.moveOrSelect(user2, from)
-  server.moveOrSelect(user2, to)
-}
-
-async function playMaster (signal: AbortSignal) {
+async function triggerAIMove () {
+  if (aiThinking.value) return
+  engineFailed.value = false
+  aiThinking.value = true
+  session ??= new AbortController()
+  const { signal } = session
   let move
   try {
     if (!engine) {
       thinkingStatus.value = '加载引擎…'
-      const { loadPikafish } = await import('@/libs/PikafishEngine.js')
-      if (signal.aborted) return
       const loaded = await loadPikafish(status => { thinkingStatus.value = status }, signal)
       if (signal.aborted) {
         loaded.dispose()
@@ -294,7 +279,7 @@ async function playMaster (signal: AbortSignal) {
       engine = loaded
     }
     thinkingStatus.value = '思考中…'
-    const best = await engine.play(moves)
+    const best = await engine.play(moves, difficulty.value)
     if (signal.aborted) return
     move = decodeMove(best, server.context)
   } catch (error) {
@@ -303,48 +288,12 @@ async function playMaster (signal: AbortSignal) {
     console.error(error)
     stopAI()
     engineFailed.value = true
-    message.error('皮卡鱼不可用，可用困难难度继续本局')
+    message.error('皮卡鱼走棋失败，请重试')
     return
   }
-  applyMove(move)
+  server.moveOrSelect(user2, move.from)
+  server.moveOrSelect(user2, move.to)
   aiThinking.value = false
-}
-
-function continueHard () {
-  engineFailed.value = false
-  difficulty.value = 'hard'
-  triggerAIMove()
-}
-
-function triggerAIMove () {
-  if (aiThinking.value) return
-
-  aiThinking.value = true
-  if (difficulty.value === 'master') {
-    session ??= new AbortController()
-    void playMaster(session.signal)
-    return
-  }
-  thinkingStatus.value = '思考中…'
-  const current = new ChessWorker()
-  worker = current
-  current.onmessage = ({ data: move }: MessageEvent<Move | null>) => {
-    if (worker !== current) return
-    // 选中棋子也会触发局面更新，落子完成前保持思考状态。
-    if (move) applyMove(move)
-    stopAI()
-  }
-  current.onerror = () => {
-    if (worker !== current) return
-    stopAI()
-    message.error('电脑走棋失败，请重新开始')
-  }
-  const request: SearchRequest = {
-    chessPieces: server.context.chessPieces,
-    currentCamp: server.context.currentCamp,
-    difficulty: difficulty.value
-  }
-  current.postMessage(request)
 }
 
 const runAnimation = (name: string) => {

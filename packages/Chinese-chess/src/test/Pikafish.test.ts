@@ -51,9 +51,12 @@ describe('皮卡鱼走法', () => {
     try {
       const engine = await loadPikafish(vi.fn(), new AbortController().signal)
       const moves = ['b2e2']
-      expect(await engine.play(moves)).toBe('b9c7')
+      expect(await engine.play(moves, 'master')).toBe('b9c7')
       moves.push('b9c7', 'b0c2')
-      await engine.play(moves)
+      for (const level of ['easy', 'medium', 'hard'] as const) {
+        await engine.play(moves, level)
+      }
+      expect(play.mock.calls.slice(1).map(([params]) => params.depth)).toEqual([1, 3, 6])
       expect(createEngine).toHaveBeenCalledTimes(1)
       expect(play.mock.calls[0][0]).toMatchObject({ moves: ['b2e2'], movetime: 1000 })
       expect(play.mock.calls[1][0].moves).toEqual(moves)
